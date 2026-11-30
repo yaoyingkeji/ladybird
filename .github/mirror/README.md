@@ -27,7 +27,7 @@ automatically every day.
 ## One-time setup
 
 Scheduled workflows are disabled by default in forks. If the schedule is not
-running, open the Actions tab and enable **Ladybird mirror sync**, or run:
+running, open the Actions tab and enable **Ladybird 上游镜像同步**, or run:
 
 ```bash
 gh workflow enable ladybird-sync.yml --repo yaoyingkeji/ladybird
