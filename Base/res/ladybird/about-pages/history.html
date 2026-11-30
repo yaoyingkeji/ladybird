@@ -224,6 +224,7 @@
                 border: 0;
             }
         </style>
+        <script src="resource://ladybird/about-pages/i18n.js"></script>
     </head>
     <body>
         <div class="history-header">
@@ -292,7 +293,7 @@
                 const entryDay = startOfDay(entryDate);
                 const dayDelta = Math.round((today.getTime() - entryDay.getTime()) / 86400000);
 
-                if (dayDelta === 0) return `Today · ${todayFormatter.format(entryDate)}`;
+                if (dayDelta === 0) return ladybirdT("Today · {time}", { time: todayFormatter.format(entryDate) });
                 if (dayDelta === 1) return "Yesterday";
 
                 return dateFormatter.format(entryDate);
@@ -340,7 +341,7 @@
 
             function removeEntry(entry) {
                 const name = entry.title || entry.url;
-                if (!window.confirm(`Remove ${name} from browsing history?`)) return;
+                if (!window.confirm(ladybirdT("Remove {name} from browsing history?", { name }))) return;
 
                 ladybird.sendMessage("removeHistoryEntry", { url: entry.url });
                 refreshHistory();
@@ -349,7 +350,7 @@
             function forgetSite(entry) {
                 if (!entry.siteKey) return;
 
-                if (!window.confirm(`Forget all history from ${entry.siteKey}?`)) return;
+                if (!window.confirm(ladybirdT("Forget all history from {site}?", { site: entry.siteKey }))) return;
 
                 ladybird.sendMessage("forgetHistorySite", { url: entry.url });
                 refreshHistory();
@@ -375,7 +376,7 @@
                         </svg>
                     `,
                 });
-                toggle.setAttribute("aria-label", `Actions for ${title}`);
+                toggle.setAttribute("aria-label", ladybirdT("Actions for {title}", { title }));
                 toggle.setAttribute("aria-haspopup", "menu");
                 toggle.setAttribute("aria-expanded", "false");
 
@@ -485,7 +486,7 @@
 
                 if (state.query) {
                     if (state.isLoading) {
-                        historyStatus.textContent = `Searching for "${state.query}"…`;
+                        historyStatus.textContent = ladybirdT("Searching for \"{query}\"…", { query: state.query });
                         return;
                     }
 

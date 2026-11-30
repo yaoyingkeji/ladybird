@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/String.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/HistoryStore.h>
@@ -14,6 +15,7 @@
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/Theme.h>
+#include <UI/Qt/Translation.h>
 #include <UI/Qt/WebContentView.h>
 
 #include <QAction>
@@ -36,6 +38,82 @@ static constexpr size_t RECENT_HISTORY_MENU_ITEM_LIMIT = 15;
 
 static void set_action_shortcuts(QAction&, ActionID);
 
+// Native QAction/QMenu controls that are created outside the Ladybird Action/Menu system do not get an
+// ActionObserver or MenuObserver. Cache their English text here so a runtime language change can retranslate them.
+class NativeControlLocalization final {
+public:
+    static void install(QObject& control, char const* english_text, char const* english_tooltip = nullptr)
+    {
+        auto* localization = new NativeControlLocalization(control, english_text, english_tooltip);
+        add_language_change_listener(localization, &NativeControlLocalization::retranslate_on_language_change);
+        QObject::connect(&control, &QObject::destroyed, [localization] {
+            remove_language_change_listener(localization, &NativeControlLocalization::retranslate_on_language_change);
+            delete localization;
+        });
+    }
+
+private:
+    static void retranslate_on_language_change(void* context)
+    {
+        static_cast<NativeControlLocalization*>(context)->retranslate();
+    }
+
+    void retranslate()
+    {
+        if (!m_control)
+            return;
+
+        auto text = m_english_text.is_empty() ? QString {} : localize(m_english_text.view());
+        auto tooltip = m_english_tooltip.is_empty() ? QString {} : localize(m_english_tooltip.view());
+
+        if (auto* action = qobject_cast<QAction*>(m_control.data())) {
+            if (!m_english_text.is_empty())
+                action->setText(text);
+            if (!m_english_tooltip.is_empty())
+                action->setToolTip(tooltip);
+            return;
+        }
+
+        if (auto* menu = qobject_cast<QMenu*>(m_control.data())) {
+            if (menu->menuAction() && !m_english_text.is_empty())
+                menu->menuAction()->setText(text);
+            return;
+        }
+
+        if (auto* label = qobject_cast<QLabel*>(m_control.data())) {
+            if (!m_english_text.is_empty())
+                label->setText(text);
+        } else if (auto* button = qobject_cast<QPushButton*>(m_control.data())) {
+            if (!m_english_text.is_empty())
+                button->setText(text);
+        }
+
+        if (auto* widget = qobject_cast<QWidget*>(m_control.data())) {
+            if (!m_english_tooltip.is_empty())
+                widget->setToolTip(tooltip);
+            if (!m_english_text.is_empty())
+                widget->setAccessibleName(text);
+        }
+    }
+
+    NativeControlLocalization(QObject& control, char const* english_text, char const* english_tooltip)
+        : m_control(&control)
+        , m_english_text(english_text ? english_text : "")
+        , m_english_tooltip(english_tooltip ? english_tooltip : "")
+    {
+    }
+
+    QPointer<QObject> m_control;
+    ByteString m_english_text;
+    ByteString m_english_tooltip;
+};
+
+void localize_native_control(QObject& control, char const* english_text, char const* english_tooltip)
+{
+    NativeControlLocalization::install(control, english_text, english_tooltip);
+}
+
+
 class ActionObserver final : public Action::Observer {
 public:
     static NonnullOwnPtr<ActionObserver> create(Action& action, QAction& qaction, IncludeActionIcon include_action_icon)
@@ -45,20 +123,23 @@ public:
 
     virtual ~ActionObserver() override
     {
+        remove_language_change_listener(this, &ActionObserver::retranslate_on_language_change);
         QObject::disconnect(m_triggered_connection);
         QObject::disconnect(m_destroyed_connection);
     }
 
     virtual void on_text_changed(Action& action) override
     {
+        m_english_text = MUST(String::from_utf8(action.text()));
         if (m_action)
-            m_action->setText(qstring_from_ak_string(action.text()));
+            m_action->setText(localize(m_english_text));
     }
 
     virtual void on_tooltip_changed(Action& action) override
     {
+        m_english_tooltip = MUST(String::from_utf8(action.tooltip()));
         if (m_action)
-            m_action->setToolTip(qstring_from_ak_string(action.tooltip()));
+            m_action->setToolTip(localize(m_english_tooltip));
     }
 
     virtual void on_enabled_state_changed(Action& action) override
@@ -143,10 +224,26 @@ public:
     }
 
 private:
+    static void retranslate_on_language_change(void* context)
+    {
+        static_cast<ActionObserver*>(context)->retranslate();
+    }
+
+    void retranslate()
+    {
+        if (!m_action)
+            return;
+        if (!m_english_text.is_empty())
+            m_action->setText(localize(m_english_text));
+        if (!m_english_tooltip.is_empty())
+            m_action->setToolTip(localize(m_english_tooltip));
+    }
+
     ActionObserver(Action& action, QAction& qaction, IncludeActionIcon include_action_icon)
         : m_action(&qaction)
         , m_include_action_icon(include_action_icon)
     {
+        add_language_change_listener(this, &ActionObserver::retranslate_on_language_change);
         m_triggered_connection = QObject::connect(m_action, &QAction::triggered, [weak_action = action.make_weak_ptr()](bool checked) {
             if (auto action = weak_action.strong_ref()) {
                 if (action->is_checkable())
@@ -168,6 +265,8 @@ private:
     QPointer<QAction> m_action;
     IncludeActionIcon m_include_action_icon { IncludeActionIcon::Yes };
     QMetaObject::Connection m_triggered_connection;
+    AK::String m_english_text;
+    AK::String m_english_tooltip;
     QMetaObject::Connection m_destroyed_connection;
 };
 
@@ -178,6 +277,11 @@ public:
         return adopt_own(*new MenuObserver(menu, qmenu));
     }
 
+    virtual ~MenuObserver() override
+    {
+        remove_language_change_listener(this, &MenuObserver::retranslate_on_language_change);
+    }
+
     virtual void on_visible_state_changed(Menu& menu) override
     {
         if (m_menu && m_menu->menuAction())
@@ -185,9 +289,22 @@ public:
     }
 
 private:
+    static void retranslate_on_language_change(void* context)
+    {
+        static_cast<MenuObserver*>(context)->retranslate();
+    }
+
+    void retranslate()
+    {
+        if (m_menu && m_menu->menuAction() && !m_english_title.is_empty())
+            m_menu->menuAction()->setText(localize(m_english_title));
+    }
+
     MenuObserver(Menu& menu, QMenu& qmenu)
         : m_menu(&qmenu)
+        , m_english_title(MUST(String::from_utf8(menu.title())))
     {
+        add_language_change_listener(this, &MenuObserver::retranslate_on_language_change);
         QObject::connect(&qmenu, &QObject::destroyed, [this, weak_menu = menu.make_weak_ptr()]() {
             if (auto menu = weak_menu.strong_ref())
                 menu->remove_observer(*this);
@@ -195,6 +312,7 @@ private:
     }
 
     QPointer<QMenu> m_menu;
+    AK::String m_english_title;
 };
 
 template<typename T>
@@ -459,7 +577,7 @@ void populate_session_history_traversal_menu(QMenu& menu, WebContentView& view, 
 
 QMenu* create_application_menu(QWidget& parent, Menu& menu)
 {
-    auto* application_menu = new QMenu(qstring_from_ak_string(menu.title()), &parent);
+    auto* application_menu = new QMenu(localize(menu.title()), &parent);
     menu.add_observer(MenuObserver::create(menu, *application_menu));
     add_properties(*application_menu, menu);
     add_items_to_menu(*application_menu, menu);

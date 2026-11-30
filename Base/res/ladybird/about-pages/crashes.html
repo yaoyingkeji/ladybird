@@ -311,6 +311,7 @@
                 white-space: pre-wrap;
             }
         </style>
+        <script src="resource://ladybird/about-pages/i18n.js"></script>
     </head>
     <body>
         <header>
@@ -396,21 +397,21 @@
                 const age = now - then;
                 const daysAgo = Math.round((startOfDay(now) - startOfDay(then)) / day);
 
-                if (age < minute) return "Just now";
-                if (age < hour) return `${plural(Math.floor(age / minute), "minute")} ago`;
-                if (daysAgo === 0) return `${plural(Math.floor(age / hour), "hour")} ago`;
+                if (age < minute) return ladybirdT("Just now");
+                if (age < hour) return ladybirdT("{count} minutes ago", { count: Math.floor(age / minute) });
+                if (daysAgo === 0) return ladybirdT("{count} hours ago", { count: Math.floor(age / hour) });
                 if (daysAgo === 1) {
                     const time = then.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-                    return `Yesterday, ${time}`;
+                    return ladybirdT("Yesterday, {time}", { time });
                 }
-                return `${daysAgo} days ago`;
+                return ladybirdT("{count} days ago", { count: daysAgo });
             }
 
             function describeGroup(group) {
                 const when = describeTime(group.lastCrashedAt);
                 if (group.names.length === 1) return when;
-                if (!when) return `${group.names.length} times`;
-                return `${group.names.length} times · last ${when.charAt(0).toLowerCase()}${when.slice(1)}`;
+                if (!when) return ladybirdT("{count} times", { count: group.names.length });
+                return ladybirdT("{count} times · last {when}", { count: group.names.length, when: when.charAt(0).toLowerCase() + when.slice(1) });
             }
 
             function tickedWebsites(card) {
@@ -516,7 +517,7 @@
                 // Only the latest report of a group is shown, so say what stands behind it.
                 const reportTextNote = card.querySelector(".report-text-note");
                 const reportIsHidden = card.querySelector(".report-text").classList.contains("hidden");
-                reportTextNote.textContent = `Showing the latest of ${group.names.length}. The others are the same crash.`;
+                reportTextNote.textContent = ladybirdT("Showing the latest of {count}. The others are the same crash.", { count: group.names.length });
                 reportTextNote.classList.toggle("hidden", reportIsHidden || group.names.length === 1);
 
                 const status = card.querySelector(".report-status");
@@ -557,7 +558,7 @@
 
                 const reportCount = groups.reduce((count, group) => count + group.names.length, 0);
                 const allSending = groups.every(group => group.isSending);
-                countElement.textContent = reportCount > 0 ? `${reportCount} not sent` : "";
+                countElement.textContent = reportCount > 0 ? ladybirdT("{count} not sent", { count: reportCount }) : "";
                 actionsElement.classList.toggle("hidden", reportCount === 0);
                 emptyElement.classList.toggle("hidden", reportCount > 0);
                 deleteAllButton.disabled = allSending;

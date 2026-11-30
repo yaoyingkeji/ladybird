@@ -270,6 +270,7 @@
                 font-size: 13px;
             }
         </style>
+        <script src="resource://ladybird/about-pages/i18n.js"></script>
     </head>
     <body>
         <nav class="folders" id="folders" aria-label="Bookmark folders">
@@ -357,7 +358,7 @@
             }
 
             function bookmarkCount(count) {
-                return count === 1 ? "1 bookmark" : `${count} bookmarks`;
+                return count === 1 ? ladybirdT("1 bookmark") : ladybirdT("{count} bookmarks", { count });
             }
 
             function displayUrl(url) {
@@ -481,7 +482,7 @@
                 link.append(
                     createElement("span", {
                         className: "name",
-                        textContent: folder ? folder.title || "(no title)" : "Bookmarks bar",
+                        textContent: folder ? folder.title || ladybirdT("(no title)") : ladybirdT("Bookmarks bar"),
                     }),
                     createElement("span", { className: "count", textContent: String(children.length) })
                 );
@@ -549,7 +550,7 @@
                 }
 
                 const moreButton = createElement("button", { className: "more-button", innerHTML: MORE_SVG });
-                moreButton.setAttribute("aria-label", `More actions for ${item.title || item.url || "folder"}`);
+                moreButton.setAttribute("aria-label", ladybirdT("More actions for {name}", { name: item.title || item.url || ladybirdT("folder") }));
                 moreButton.addEventListener("click", event => showContextMenu(event, item, parentId, moreButton));
                 row.append(moreButton);
 
@@ -579,7 +580,7 @@
 
                 const folder = CURRENT_FOLDER_ID === null ? null : findFolder(BOOKMARKS, CURRENT_FOLDER_ID);
                 if (CURRENT_FOLDER_ID !== null && !folder) CURRENT_FOLDER_ID = null;
-                folderTitle.textContent = folder ? folder.title || "(no title)" : "Bookmarks bar";
+                folderTitle.textContent = folder ? folder.title || ladybirdT("(no title)") : ladybirdT("Bookmarks bar");
 
                 const items = currentItems();
                 if (items.length === 0) {

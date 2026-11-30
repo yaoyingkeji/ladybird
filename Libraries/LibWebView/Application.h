@@ -314,6 +314,9 @@ public:
 
     Function<void()> on_compositor_process_death;
 
+    // Propagates the active UI language to every WebContent process so built-in pages can retranslate immediately.
+    void set_ui_language_in_web_content(String const& code, bool from_user = false);
+
     virtual Optional<ViewImplementation&> active_web_view() const { return {}; }
     virtual Optional<ViewImplementation&> activate_tab_with_url(URL::URL const&, URL::ExcludeFragment) const { return {}; }
 

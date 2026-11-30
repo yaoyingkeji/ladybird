@@ -50,6 +50,10 @@ QAction* create_application_action(QWidget& parent, Action&, IncludeActionIcon =
 void register_windows_menu(QMenu&, QWidget& window);
 #endif
 
+// Binds the English text and/or tooltip of a native Qt control to the active UI language, so controls created
+// outside the Ladybird Action/Menu system also retranslate on a runtime language change.
+void localize_native_control(QObject& control, char const* english_text, char const* english_tooltip = nullptr);
+
 class MenuZoomRow final : public QWidgetAction {
 public:
     AK_ALLOC_WITH_KMALLOC;

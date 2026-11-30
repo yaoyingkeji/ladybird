@@ -192,6 +192,7 @@
                 }
             }
         </style>
+        <script src="resource://ladybird/about-pages/i18n.js"></script>
     </head>
     <body>
         <header>
@@ -265,7 +266,7 @@
                 if (feature.reason) {
                     const detail = document.createElement("div");
                     detail.className = "status-detail";
-                    detail.textContent = feature.rule ? `${feature.reason} [${feature.rule}]` : feature.reason;
+                    detail.textContent = feature.rule ? ladybirdT("{reason} [{rule}]", { reason: feature.reason, rule: feature.rule }) : feature.reason;
                     status.append(detail);
                 }
                 return status;
@@ -300,7 +301,7 @@
                         if (feature.id === focusedFeatureId) toggleToFocus = toggle;
                         const isCollapsed = collapsed.has(feature.id);
                         toggle.textContent = isCollapsed ? "▸" : "▾";
-                        toggle.title = `${isCollapsed ? "Show" : "Hide"} the features that depend on this one`;
+                        toggle.title = ladybirdT(isCollapsed ? "Show the features that depend on this one" : "Hide the features that depend on this one");
                         toggle.addEventListener("click", () => {
                             if (collapsed.has(feature.id)) collapsed.delete(feature.id);
                             else collapsed.add(feature.id);

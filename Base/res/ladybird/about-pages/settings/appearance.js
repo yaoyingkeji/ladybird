@@ -1,3 +1,4 @@
+const uiLanguage = document.querySelector("#ui-language");
 const showAllTabsButton = document.querySelector("#show-all-tabs-button");
 const showSidebarButton = document.querySelector("#show-sidebar-button");
 const showMenuBar = document.querySelector("#show-menu-bar");
@@ -41,6 +42,7 @@ const loadSettings = settings => {
 
     APPEARANCE = settings.appearance || {};
 
+    uiLanguage.value = APPEARANCE.uiLanguage || "system";
     showAllTabsButton.checked = !!APPEARANCE.showAllTabsButton;
     showSidebarButton.checked = !!APPEARANCE.showSidebarButton;
     showMenuBar.checked = !!APPEARANCE.showMenuBar;
@@ -54,6 +56,12 @@ const loadSettings = settings => {
 function saveAppearance() {
     ladybird.sendMessage("setAppearance", APPEARANCE);
 }
+
+uiLanguage.addEventListener("change", () => {
+    APPEARANCE.uiLanguage = uiLanguage.value;
+    saveAppearance();
+    window.ladybirdSetUILanguage?.(uiLanguage.value, { fromUser: true });
+});
 
 showAllTabsButton.addEventListener("change", () => {
     APPEARANCE.showAllTabsButton = showAllTabsButton.checked;

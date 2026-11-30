@@ -38,6 +38,7 @@
 #endif
 #include <UI/Qt/TabBar.h>
 #include <UI/Qt/Theme.h>
+#include <UI/Qt/Translation.h>
 #include <UI/Qt/WebContentView.h>
 #include <UI/Qt/WindowControlButton.h>
 
@@ -574,7 +575,8 @@ void BrowserWindow::initialize_ladybird_menu()
     m_ladybird_menu->addAction(application.new_private_window_action());
     m_ladybird_menu->addAction(application.reopen_recently_closed_tab_action());
     if (m_is_private == WebView::IsPrivate::Yes) {
-        auto* restart_private_session_action = m_ladybird_menu->addAction("Start a Fresh Private Session…");
+        auto* restart_private_session_action = m_ladybird_menu->addAction(localize("Start a Fresh Private Session…"));
+        localize_native_control(*restart_private_session_action, "Start a Fresh Private Session…");
         QObject::connect(restart_private_session_action, &QAction::triggered, this, [this] {
             if (m_current_tab)
                 m_current_tab->show_private_session_popover();
@@ -584,7 +586,8 @@ void BrowserWindow::initialize_ladybird_menu()
 
     m_ladybird_menu->addMenu(application.history_menu());
     m_ladybird_menu->addMenu(application.bookmarks_menu());
-    auto* downloads_action = m_ladybird_menu->addAction("Downloads");
+    auto* downloads_action = m_ladybird_menu->addAction(localize("Downloads"));
+    localize_native_control(*downloads_action, "Downloads");
     downloads_action->setShortcutVisibleInContextMenu(true);
     // NB: The application's own downloads action owns the shortcut. This item only shows it.
 #if defined(AK_OS_MACOS)
@@ -635,27 +638,32 @@ void BrowserWindow::initialize_window_context_menu()
 {
     m_window_context_menu = new QMenu(this);
 
-    auto* new_tab_action = m_window_context_menu->addAction("New &Tab");
+    auto* new_tab_action = m_window_context_menu->addAction(localize("New &Tab"));
+    localize_native_control(*new_tab_action, "New &Tab");
     QObject::connect(new_tab_action, &QAction::triggered, this, &BrowserWindow::open_new_tab);
 
-    m_reopen_closed_tab_action = m_window_context_menu->addAction("&Reopen Closed Tab");
+    m_reopen_closed_tab_action = m_window_context_menu->addAction(localize("&Reopen Closed Tab"));
+    localize_native_control(*m_reopen_closed_tab_action, "&Reopen Closed Tab");
     QObject::connect(m_reopen_closed_tab_action, &QAction::triggered, this, [this] {
         Application::the().reopen_recently_closed_tab(this);
     });
 
     m_window_context_menu->addSeparator();
 
-    m_always_on_top_action = m_window_context_menu->addAction("Always on T&op");
+    m_always_on_top_action = m_window_context_menu->addAction(localize("Always on T&op"));
+    localize_native_control(*m_always_on_top_action, "Always on T&op");
     m_always_on_top_action->setCheckable(true);
     QObject::connect(m_always_on_top_action, &QAction::triggered, this, &BrowserWindow::set_always_on_top);
 
     m_window_context_menu->addSeparator();
 
     // The tab layouts of Settings, with the sidebar's side made part of the choice.
-    auto* tab_layout_menu = m_window_context_menu->addMenu("Tab &Layout");
+    auto* tab_layout_menu = m_window_context_menu->addMenu(localize("Tab &Layout"));
+    localize_native_control(*tab_layout_menu, "Tab &Layout");
     m_tab_layout_actions = new QActionGroup(this);
     auto add_tab_layout = [&](char const* text, TabLayoutChoice choice) {
-        auto* action = tab_layout_menu->addAction(text);
+        auto* action = tab_layout_menu->addAction(localize(text));
+        localize_native_control(*action, text);
         action->setCheckable(true);
         action->setData(to_underlying(choice));
         m_tab_layout_actions->addAction(action);
@@ -818,7 +826,7 @@ Tab& BrowserWindow::create_restored_tab(RestoredSessionTab const& restored, int 
 
     if (!m_current_tab)
         set_current_tab(tab);
-    m_tabs_container->insert_tab(index, tab, "New Tab");
+    m_tabs_container->insert_tab(index, tab, localize("New Tab"));
     initialize_tab(tab);
 
     auto history = session().load_tab_history(restored.tab_id);
@@ -840,7 +848,7 @@ Tab& BrowserWindow::create_new_tab(Web::HTML::ActivateTab activate_tab, Optional
         set_current_tab(tab);
     }
 
-    m_tabs_container->add_tab(tab, "New Tab");
+    m_tabs_container->add_tab(tab, localize("New Tab"));
     if (activate_tab == Web::HTML::ActivateTab::Yes)
         m_tabs_container->set_current_tab(tab);
 
@@ -896,7 +904,7 @@ Tab& BrowserWindow::create_new_tab(Web::HTML::ActivateTab activate_tab, TabLocat
         break;
     }
     // A new tab is unpinned, so it never lands inside the pinned group.
-    m_tabs_container->insert_tab(constrain_insertion_index(insertion_index, false), tab, "New Tab");
+    m_tabs_container->insert_tab(constrain_insertion_index(insertion_index, false), tab, localize("New Tab"));
 
     if (activate_tab == Web::HTML::ActivateTab::Yes)
         m_tabs_container->set_current_tab(tab);
@@ -988,7 +996,7 @@ void BrowserWindow::adopt_tab(Tab& tab, int index)
     index = constrain_insertion_index(index, tab.is_pinned());
 
     tab.set_window(*this);
-    m_tabs_container->insert_tab(index, &tab, "New Tab");
+    m_tabs_container->insert_tab(index, &tab, localize("New Tab"));
     if (tab.is_loaded())
         tab.view().finish_window_move();
     if (!m_session_window_id.has_value())
@@ -1428,7 +1436,8 @@ void BrowserWindow::update_chrome_style()
 TabBarButton* BrowserWindow::create_tab_close_button(Tab& tab)
 {
     auto* close_button = new TabBarButton(create_chrome_icon(ChromeIcon::TabClose, Theme::chrome_palette(*this)), TabBarButton::Role::Close);
-    close_button->setToolTip("Close Tab");
+    close_button->setToolTip(localize("Close Tab"));
+    localize_native_control(*close_button, nullptr, "Close Tab");
     connect(close_button, &QPushButton::clicked, this, [this, tab = &tab]() {
         m_tabs_container->tab_bar()->lock_tab_widths();
         request_to_close_tab(m_tabs_container->index_of(tab));

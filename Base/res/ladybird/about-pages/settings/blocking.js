@@ -45,7 +45,7 @@ function createListRow(list, removable = false) {
 
     const remove = row.querySelector("button");
     if (removable) {
-        remove.setAttribute("aria-label", `Remove ${name}`);
+        remove.setAttribute("aria-label", ladybirdT("Remove {name}", { name }));
         remove.addEventListener("click", () => ladybird.sendMessage("removeContentBlockerList", list.identifier));
     } else {
         remove.remove();
@@ -69,7 +69,7 @@ function createDisabledSiteRow(site) {
     const turnBackOn = document.createElement("button");
     turnBackOn.className = "link-button";
     turnBackOn.textContent = "Turn back on";
-    turnBackOn.setAttribute("aria-label", `Turn content blocking back on for ${site}`);
+    turnBackOn.setAttribute("aria-label", ladybirdT("Turn content blocking back on for {site}", { site }));
     turnBackOn.addEventListener("click", () => {
         ladybird.sendMessage("setContentBlockerEnabledForSite", { site, enabled: true });
     });

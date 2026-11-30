@@ -33,6 +33,7 @@ static constexpr auto LANGUAGES_KEY = "languages"sv;
 static constexpr auto TRANSLATION_PREFERS_HIGHER_QUALITY_KEY = "translationPrefersHigherQuality"sv;
 
 static constexpr auto APPEARANCE_KEY = "appearance"sv;
+static constexpr auto UI_LANGUAGE_KEY = "uiLanguage"sv;
 static constexpr auto SHOW_ALL_TABS_BUTTON_KEY = "showAllTabsButton"sv;
 static constexpr auto SHOW_SIDEBAR_BUTTON_KEY = "showSidebarButton"sv;
 static constexpr auto SHOW_MENU_BAR_KEY = "showMenuBar"sv;
@@ -867,6 +868,7 @@ JsonValue Settings::serialize_json() const
     settings.set(TRANSLATION_PREFERS_HIGHER_QUALITY_KEY, m_translation_prefers_higher_quality);
 
     JsonObject appearance;
+    appearance.set(UI_LANGUAGE_KEY, m_appearance.ui_language);
     appearance.set(SHOW_ALL_TABS_BUTTON_KEY, m_appearance.show_all_tabs_button);
     appearance.set(SHOW_SIDEBAR_BUTTON_KEY, m_appearance.show_sidebar_button);
     appearance.set(SHOW_MENU_BAR_KEY, m_appearance.show_menu_bar);
@@ -1161,6 +1163,15 @@ Appearance Settings::parse_appearance(JsonValue const& settings)
 
     Appearance appearance;
 
+    if (auto ui_language = settings.as_object().get_string(UI_LANGUAGE_KEY); ui_language.has_value()) {
+        auto language = MUST(ui_language->to_lowercase());
+        if (language == "system"sv || language == "auto"sv || language.is_empty())
+            appearance.ui_language = "system"_string;
+        else if (language.is_one_of("zh"sv, "zh-cn"sv, "zh-hans"sv, "zh-sg"sv, "zh-my"sv))
+            appearance.ui_language = "zh-CN"_string;
+        else
+            appearance.ui_language = "en"_string;
+    }
     if (auto show_all_tabs_button = settings.as_object().get_bool(SHOW_ALL_TABS_BUTTON_KEY); show_all_tabs_button.has_value())
         appearance.show_all_tabs_button = *show_all_tabs_button;
     if (auto show_sidebar_button = settings.as_object().get_bool(SHOW_SIDEBAR_BUTTON_KEY); show_sidebar_button.has_value())

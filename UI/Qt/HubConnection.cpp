@@ -882,9 +882,13 @@ void HubConnection::settings_changed(ByteString settings_json, u64 last_applied_
     m_last_known_settings = new_settings;
 
     auto current_settings = Application::settings().serialize_json();
-    if (WebView::Settings::changes_between(current_settings.as_object(), new_settings).is_empty())
+    if (WebView::Settings::changes_between(current_settings.as_object(), new_settings).is_empty()) {
+        // Still notify native controls: set_ui_language() retranslates them on every settings update.
+        Application::the().apply_ui_language_from_settings();
         return;
+    }
     Application::settings().replace_with_json(settings.value(), WebView::Settings::PersistChange::No);
+    Application::the().apply_ui_language_from_settings();
 }
 
 void HubConnection::view_request_context_menu(u64 view_id, WebView::ContextMenuRequest request)

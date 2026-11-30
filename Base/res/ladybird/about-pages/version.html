@@ -146,6 +146,7 @@
                 height: 12px;
             }
         </style>
+        <script src="resource://ladybird/about-pages/i18n.js"></script>
     </head>
     <body>
         <svg
@@ -200,21 +201,21 @@
             let detailsText = "";
 
             function renderVersionInfo(versionInfo) {
-                document.title = `About ${versionInfo.productName}`;
+                document.title = ladybirdT("About {product}", { product: versionInfo.productName });
                 document.querySelector("#browser-name").innerText = versionInfo.browserName;
                 document.querySelector("#release-stage").innerText = versionInfo.releaseStage || "Development";
                 document.querySelector("#release-stage").hidden = false;
                 document.querySelector("#browser-version").innerText = versionInfo.browserVersion;
-                document.querySelector("#browser-commit").innerText = `from ${versionInfo.browserCommit.slice(0, 10)}`;
+                document.querySelector("#browser-commit").innerText = ladybirdT("from {commit}", { commit: versionInfo.browserCommit.slice(0, 10) });
                 document.querySelector("#platform").innerText = `${versionInfo.platformName}, ${versionInfo.arch}`;
 
                 // What is copied includes the details a bug report needs beyond what the page shows.
                 detailsText = [
                     `${versionInfo.productName} ${versionInfo.browserVersion} (${versionInfo.browserCommit})`,
-                    `Platform: ${versionInfo.platformName}, ${versionInfo.arch}`,
-                    `User agent: ${navigator.userAgent}`,
-                    `Command line: ${versionInfo.commandLine}`,
-                    `Executable path: ${versionInfo.executablePath}`,
+                    ladybirdT("Platform: {platform}, {arch}", { platform: versionInfo.platformName, arch: versionInfo.arch }),
+                    ladybirdT("User agent: {agent}", { agent: navigator.userAgent }),
+                    ladybirdT("Command line: {command}", { command: versionInfo.commandLine }),
+                    ladybirdT("Executable path: {path}", { path: versionInfo.executablePath }),
                 ].join("\n");
             }
 

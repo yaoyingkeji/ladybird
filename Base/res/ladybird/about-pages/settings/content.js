@@ -52,7 +52,7 @@ function renderHostSettings() {
         const reset = document.createElement("button");
         reset.className = "secondary-button";
         reset.textContent = "Use default";
-        reset.setAttribute("aria-label", `Use default for ${host}`);
+        reset.setAttribute("aria-label", ladybirdT("Use default for {host}", { host }));
         reset.addEventListener("click", () => {
             ladybird.sendMessage("resetHostSetting", { setting: CURRENT_HOST_SETTING, host });
         });

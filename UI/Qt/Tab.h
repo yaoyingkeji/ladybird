@@ -192,6 +192,8 @@ signals:
 private:
     void create_tab_shell();
     void create_tab_context_menu();
+    void update_pin_tab_action_text();
+    static void retranslate_pin_tab_action(void* context);
     void initialize(Optional<u64> hub_view_id);
     FindInPageWidget& ensure_find_in_page();
 

@@ -10,6 +10,10 @@ function sendConfigVariableValue(variable, value) {
     });
 }
 
+function filterTextForVariable(variable) {
+    return `${ladybirdT(variable.title)} ${ladybirdT(variable.description)}`.toLowerCase();
+}
+
 function createControl(variable) {
     const type = variable.type === "array" && variable.elementType === "string" ? "textarea" : "input";
     const input = document.createElement(type);
@@ -71,7 +75,7 @@ function createRow(variable) {
     row.classList.add("inline-container");
     row.classList.add("control-row");
     row.classList.toggle("dependent", !!variable.dependsOn);
-    row.dataset.filterText = `${variable.title} ${variable.description}`.toLowerCase();
+    row.dataset.filterText = filterTextForVariable(variable);
 
     const title = document.createElement("p");
     title.textContent = variable.title;
@@ -138,6 +142,17 @@ function loadConfigVariables(settings) {
 }
 
 configFilter.addEventListener("input", applyFilter);
+
+function refreshFilterTexts() {
+    for (const [name, variable] of CONFIG_VARIABLES) {
+        const row = document.getElementById(name)?.closest(".config-row");
+        if (row)
+            row.dataset.filterText = filterTextForVariable(variable);
+    }
+    applyFilter();
+}
+
+window.addEventListener("ladybirduilanguagechange", refreshFilterTexts);
 
 document.addEventListener("WebUIMessage", event => {
     if (event.detail.name === "loadSettings") {

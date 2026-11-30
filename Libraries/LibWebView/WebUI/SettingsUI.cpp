@@ -438,7 +438,14 @@ void SettingsUI::set_languages(JsonValue const& languages)
 void SettingsUI::set_appearance(JsonValue const& appearance)
 {
     auto parsed_appearance = Settings::parse_appearance(appearance);
+    auto previous_ui_language = Application::settings().appearance().ui_language;
     Application::settings().set_appearance(parsed_appearance);
+
+    // This method is only called in response to the settings UI, so an actual language change here is an explicit
+    // user choice. Tell every built-in page that it must win over a ?lang= override; the general settings observer
+    // only sends a non-explicit update because it also fires for startup and config-file changes.
+    if (parsed_appearance.ui_language != previous_ui_language)
+        Application::the().set_ui_language_in_web_content(parsed_appearance.ui_language, true);
 }
 
 void SettingsUI::set_content_settings(JsonValue const& content_settings)

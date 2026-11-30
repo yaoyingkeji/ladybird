@@ -37,10 +37,10 @@ function loadSettings(settings) {
 function updateBrowsingDataSizes(sizes) {
     const totalSize = sizes.totalCacheSize + sizes.totalSiteDataSize;
 
-    browsingDataTotalSize.innerText = `Your browsing data is currently using ${byteFormatter.formatBytes(totalSize)} of disk space`;
+    browsingDataTotalSize.innerText = ladybirdT("Your browsing data is currently using {size} of disk space", { size: byteFormatter.formatBytes(totalSize) });
 
-    clearBrowsingDataCachedFilesSize.innerText = ` (remove ${byteFormatter.formatBytes(sizes.cacheSizeSinceRequestedTime)})`;
-    clearBrowsingDataSiteDataSize.innerText = ` (remove ${byteFormatter.formatBytes(sizes.siteDataSizeSinceRequestedTime)})`;
+    clearBrowsingDataCachedFilesSize.innerText = ladybirdT(" (remove {size})", { size: byteFormatter.formatBytes(sizes.cacheSizeSinceRequestedTime) });
+    clearBrowsingDataSiteDataSize.innerText = ladybirdT(" (remove {size})", { size: byteFormatter.formatBytes(sizes.siteDataSizeSinceRequestedTime) });
 }
 
 function computeTimeRange() {

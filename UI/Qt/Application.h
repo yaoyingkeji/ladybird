@@ -94,6 +94,7 @@ public:
     bool shows_cpu_painting_bar() const { return !m_gpu_painting_enabled && !m_cpu_painting_bar_dismissed; }
     void dismiss_cpu_painting_bar();
     bool has_translator() const;
+    void apply_ui_language_from_settings();
     WebView::MicrophoneAuthorizer* microphone_authorizer() { return m_microphone_authorizer.ptr(); }
     WebView::DefaultBrowser* default_browser() { return m_default_browser.ptr(); }
     // The status to exit with right away, if the browser has nothing for this process to do.

@@ -66,6 +66,8 @@ enum class ColorTheme : u8 {
 };
 
 struct Appearance {
+    // "system" follows the system locale; otherwise a normalized language code such as "en" or "zh-CN".
+    String ui_language { "system"_string };
     bool show_all_tabs_button { true };
     bool show_sidebar_button { true };
     bool show_menu_bar { false };

@@ -62,8 +62,8 @@ function updateSearchSuggestionsControl() {
     searchSuggestionsEnabled.disabled = !supportsSuggestions;
     if (!engine?.value) searchSuggestionsDescription.textContent = "Choose a search engine to use search suggestions.";
     else if (!supportsSuggestions)
-        searchSuggestionsDescription.textContent = `Search suggestions aren't available for ${engine.value}.`;
-    else searchSuggestionsDescription.textContent = `Sends what you type to ${engine.value}.`;
+        searchSuggestionsDescription.textContent = ladybirdT("Search suggestions aren't available for {engine}.", { engine: engine.value });
+    else searchSuggestionsDescription.textContent = ladybirdT("Sends what you type to {engine}.", { engine: engine.value });
 }
 
 function renderEngineSettings() {
@@ -127,7 +127,7 @@ function showSearchEngineSettings() {
         const remove = document.createElement("button");
         remove.className = "dialog-button";
         remove.innerHTML = "&times;";
-        remove.title = `Remove ${custom.name}`;
+        remove.title = ladybirdT("Remove {name}", { name: custom.name });
 
         remove.addEventListener("click", () => {
             ladybird.sendMessage("removeCustomSearchEngine", custom);

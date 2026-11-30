@@ -135,7 +135,15 @@ struct ApplicationSettingsObserver final : public SettingsObserver {
 
     virtual void appearance_changed() override
     {
-        Application::the().appearance_changed({});
+        auto& application = Application::the();
+        application.appearance_changed({});
+
+        // The UI process learns about this through the settings IPC and retranslates native widgets there. Here we
+        // only need to push the language into every WebContent process so built-in pages update immediately.
+        // Settings changes can come from the settings UI, startup, or config files. Only the settings UI knows a
+        // language choice was made by the user, so it sends the explicit broadcast separately. Here we keep the
+        // non-explicit update so a page's ?lang= override continues to win unless the user actually chose a language.
+        application.set_ui_language_in_web_content(application.settings().appearance().ui_language);
     }
 
     virtual void tab_settings_changed() override
@@ -3242,6 +3250,12 @@ void Application::update_website_color_scheme()
         view.set_preferred_color_scheme(m_color_scheme);
         return IterationDecision::Continue;
     });
+}
+
+void Application::set_ui_language_in_web_content(String const& code, bool from_user)
+{
+    for (auto& client : m_web_content_clients)
+        client->async_set_ui_language(code, from_user);
 }
 
 void Application::appearance_changed(Badge<ApplicationSettingsObserver>)

@@ -6,6 +6,7 @@
 
 #include <AK/GenericShorthands.h>
 #include <AK/Hex.h>
+#include <AK/NeverDestroyed.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/Environment.h>
@@ -75,6 +76,7 @@
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/Theme.h>
+#include <UI/Qt/Translation.h>
 #include <UI/Qt/VersionPage.h>
 #include <UI/Qt/WebContentView.h>
 #include <UI/Qt/WebUIPage.h>
@@ -148,6 +150,18 @@ template<>
 constexpr bool AllocatedWithSystemAllocator<QWidget> = true;
 
 namespace Ladybird {
+
+#ifndef LADYBIRD_HUB_IN_OWN_PROCESS
+// When the Hub lives in this process, the WebUI changes the Hub's Settings directly. Mirror the chosen language into
+// the Qt translation layer without going through the Hub IPC used by the separate-process build.
+class UILanguageSettingsObserver final : public WebView::SettingsObserver {
+public:
+    virtual void appearance_changed() override
+    {
+        Ladybird::set_ui_language(qstring_from_ak_string(WebView::Application::settings().appearance().ui_language));
+    }
+};
+#endif
 
 #if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
 // Orca 49.7 removed support for the ~/.local/share/orca/orca-scripts/ directory as a means to directly load custom
@@ -397,8 +411,9 @@ public:
     {
         auto& application = ApplicationActions::the();
 
-        auto make_action = [&](QString const& text) {
-            auto* action = new QAction(text, m_application_widget);
+        auto make_action = [&](char const* text) {
+            auto* action = new QAction(localize(text), m_application_widget);
+            localize_native_control(*action, text);
             action->setShortcutVisibleInContextMenu(true);
             return action;
         };
@@ -560,7 +575,8 @@ public:
         m_inspect_menu = create_application_menu(*m_application_widget, application.inspect_menu());
         m_debug_menu = create_application_menu(*m_application_widget, application.debug_menu());
 
-        m_help_menu = new QMenu("Help", m_application_widget);
+        m_help_menu = new QMenu(localize("Help"), m_application_widget);
+        localize_native_control(*m_help_menu, "Help");
         // The ways to send feedback are those of the toolbar's feedback panel.
         auto* send_feedback_menu = m_help_menu->addMenu("Send Feedback");
         send_feedback_menu->addAction(create_application_action(*m_application_widget, application.report_website_issue_action(), IncludeActionIcon::No));
@@ -621,12 +637,12 @@ public:
         // NB: AppKit lists the application's windows in the dock menu by itself.
         m_dock_menu = new QMenu(m_menu_bar);
 
-        auto* new_window_action = m_dock_menu->addAction("New Window");
+        auto* new_window_action = m_dock_menu->addAction(localize("New Window"));
         QObject::connect(new_window_action, &QAction::triggered, m_dock_menu, [] {
             Application::the().open_new_window(WebView::IsPrivate::No);
         });
 
-        auto* new_private_window_action = m_dock_menu->addAction("New Private Window");
+        auto* new_private_window_action = m_dock_menu->addAction(localize("New Private Window"));
         QObject::connect(new_private_window_action, &QAction::triggered, m_dock_menu, [] {
             Application::the().open_new_window(WebView::IsPrivate::Yes);
         });
@@ -640,7 +656,7 @@ public:
         if (!m_reopen_recently_closed_tab_action)
             return;
 
-        m_reopen_recently_closed_tab_action->setText("&Reopen Closed Tab");
+        m_reopen_recently_closed_tab_action->setText(localize("&Reopen Closed Tab"));
         auto* active_window = Application::the().active_window_if_any();
         auto& session = active_window ? active_window->session() : Application::session_store(WebView::IsPrivate::No);
         m_reopen_recently_closed_tab_action->setEnabled(session.has_closed_units());
@@ -1002,6 +1018,7 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
     m_hub_connection->did_initialize();
 
     m_settings = make<WebView::Settings>(WebView::Settings::create_from_json(TRY(JsonValue::from_string(state.settings_json))));
+    apply_ui_language_from_settings();
     create_session_store(state.data_directory, state.persists_sessions);
     create_history_store(state.data_directory, state.uses_sql_database);
     m_bookmark_store = make<BookmarkStore>(BookmarkStore::create(LexicalPath::join(state.config_directory, "Bookmarks.json"sv).string(), *m_favicon_store));
@@ -1150,6 +1167,13 @@ Optional<int> Application::exit_status_if_done() const
 }
 ErrorOr<int> Application::execute() { return hub().execute(); }
 #endif
+
+void Application::apply_ui_language_from_settings()
+{
+    if (!m_settings)
+        return;
+    Ladybird::set_ui_language(qstring_from_ak_string(m_settings->appearance().ui_language));
+}
 
 Application::Application()
 {
@@ -1330,6 +1354,11 @@ void Application::create_platform_actions()
     auto& hub = WebView::Application::the();
 
     m_settings = make<WebView::Settings>(WebView::Settings::create_from_json(WebView::Application::settings().serialize_json()));
+    apply_ui_language_from_settings();
+
+    // SettingsObserver registers itself in its constructor.
+    static NeverDestroyed<UILanguageSettingsObserver> ui_language_settings_observer;
+
     m_profile_is_temporary = WebView::Application::profile().is_temporary();
     create_session_store(WebView::Application::profile().paths().data, hub.persists_sessions());
     create_history_store(WebView::Application::profile().paths().data, WebView::Application::browser_options().disable_sql_database == WebView::DisableSQLDatabase::No);
@@ -1405,6 +1434,11 @@ void Application::will_create_event_loop(Main::Arguments& arguments)
     qputenv("NO_AT_BRIDGE", "1");
 #endif
     m_application = make<LadybirdQApplication>(arguments);
+
+    // Translate Qt's tr() strings through the catalog loaded from ladybird_zh_CN.qm. The QApplication owns the
+    // translator, so it lives exactly as long as the widgets that ask it for text.
+    QCoreApplication::installTranslator(new DictionaryTranslator(m_application.ptr()));
+
     // NB: Qt names the application after its executable by default, but accessibility tools and window managers know
     //     it by this name.
     QCoreApplication::setApplicationName(QStringLiteral("Ladybird"));
@@ -3248,7 +3282,18 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     auto& application = ApplicationActions::the();
     auto* menu_bar = new QMenuBar();
 
-    auto* file_menu = menu_bar->addMenu("&File");
+    auto add_localized_menu = [](QMenuBar& bar, char const* title) {
+        auto* menu = bar.addMenu(localize(title));
+        localize_native_control(*menu, title);
+        return menu;
+    };
+    auto add_localized_submenu = [](QMenu& parent, char const* title) {
+        auto* menu = parent.addMenu(localize(title));
+        localize_native_control(*menu, title);
+        return menu;
+    };
+
+    auto* file_menu = add_localized_menu(*menu_bar, "&File");
     file_menu->addAction(new_tab_action());
     file_menu->addAction(new_window_action());
     file_menu->addAction(new_private_window_action());
@@ -3263,7 +3308,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     file_menu->addSeparator();
     file_menu->addAction(quit_action());
 
-    auto* edit_menu = menu_bar->addMenu("&Edit");
+    auto* edit_menu = add_localized_menu(*menu_bar, "&Edit");
     if (for_browser_window == ForBrowserWindow::Yes) {
         edit_menu->addAction(create_application_action(*menu_bar, application.undo_action(), IncludeActionIcon::No));
         edit_menu->addAction(create_application_action(*menu_bar, application.redo_action(), IncludeActionIcon::No));
@@ -3283,7 +3328,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     }
     edit_menu->addAction(open_settings_action());
 
-    auto* view_menu = menu_bar->addMenu("&View");
+    auto* view_menu = add_localized_menu(*menu_bar, "&View");
     if (for_browser_window == ForBrowserWindow::Yes) {
         view_menu->addAction(open_next_tab_action());
         view_menu->addAction(open_previous_tab_action());
@@ -3306,14 +3351,14 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
         view_menu->addAction(move_focus_action());
         view_menu->addSeparator();
 
-        auto* zoom_menu = view_menu->addMenu("&Zoom");
+        auto* zoom_menu = add_localized_submenu(*view_menu, "&Zoom");
         zoom_menu->addAction(zoom_in_action());
         zoom_menu->addAction(zoom_out_action());
         zoom_menu->addAction(reset_zoom_action());
 
         // The translation menu is the active tab's, so it's filled in as it opens.
         if (Application::the().has_translator()) {
-            auto* translation_menu = view_menu->addMenu("&Translation");
+            auto* translation_menu = add_localized_submenu(*view_menu, "&Translation");
             QObject::connect(translation_menu, &QMenu::aboutToShow, translation_menu, [translation_menu] {
                 if (auto* tab = Application::the().active_tab())
                     repopulate_application_menu(*translation_menu, tab->view().translation_menu());
@@ -3340,7 +3385,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     } else {
         // NB: The Task Manager needs no browser window, so it can be opened while none is focused, such as right after
         //     it was closed.
-        auto* inspect_menu = menu_bar->addMenu("&Inspect");
+        auto* inspect_menu = add_localized_menu(*menu_bar, "&Inspect");
         inspect_menu->addAction(create_application_action(*inspect_menu, *m_open_task_manager_action, IncludeActionIcon::No));
     }
     menu_bar->addMenu(help_menu());

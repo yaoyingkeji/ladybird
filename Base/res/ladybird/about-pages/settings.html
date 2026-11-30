@@ -936,6 +936,7 @@
                 }
             }
         </style>
+        <script src="resource://ladybird/about-pages/i18n.js"></script>
     </head>
     <body>
         <nav class="settings-sidebar">
@@ -1116,6 +1117,19 @@
                         <div id="show-sidebar-button-group" class="card-group inline-container control-row hidden">
                             <label for="show-sidebar-button">Show sidebar button</label>
                             <input id="show-sidebar-button" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="ui-language">
+                                Interface language
+                                <p class="description">
+                                    Choose the language used by browser pages and menus.
+                                </p>
+                            </label>
+                            <select id="ui-language">
+                                <option value="system">Follow system</option>
+                                <option value="en">English</option>
+                                <option value="zh-CN">Simplified Chinese</option>
+                            </select>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="always-show-scrollbars">Always show scrollbars</label>

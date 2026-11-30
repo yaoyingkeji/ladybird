@@ -172,6 +172,7 @@
                 }
             }
         </style>
+        <script src="resource://ladybird/about-pages/i18n.js"></script>
     </head>
     <body>
         <header>
@@ -229,15 +230,15 @@
             }
 
             function timeRemainingLabel(seconds) {
-                if (seconds < 60) return `${pluralize(Math.max(seconds, 1), "second")} left`;
+                if (seconds < 60) return ladybirdT("{count} seconds left", { count: Math.max(seconds, 1) });
 
                 const totalMinutes = Math.ceil(seconds / 60);
-                if (totalMinutes < 60) return `${pluralize(totalMinutes, "minute")} left`;
+                if (totalMinutes < 60) return ladybirdT("{count} minutes left", { count: totalMinutes });
 
                 const hours = Math.floor(totalMinutes / 60);
                 const minutes = totalMinutes % 60;
-                if (minutes === 0) return `${pluralize(hours, "hour")} left`;
-                return `${pluralize(hours, "hour")} ${pluralize(minutes, "minute")} left`;
+                if (minutes === 0) return ladybirdT("{count} hours left", { count: hours });
+                return ladybirdT("{hours} hours {minutes} minutes left", { hours, minutes });
             }
 
             function statusLabel(download) {
@@ -257,14 +258,18 @@
                 if (download.status !== "completed" && download.totalSize > 0) {
                     const unit = unitForDownloadSize(download.totalSize);
                     const parts = [
-                        `${sizeFormatter.format(download.downloadedSize / unit.divisor)} of ${sizeFormatter.format(download.totalSize / unit.divisor)} ${unit.suffix}`,
+                        ladybirdT("{downloaded} of {total} {unit}", {
+                            downloaded: sizeFormatter.format(download.downloadedSize / unit.divisor),
+                            total: sizeFormatter.format(download.totalSize / unit.divisor),
+                            unit: unit.suffix,
+                        }),
                     ];
 
                     if (download.status === "in-progress") {
                         if (download.bytesPerSecond > 0) parts.push(rateLabel(download.bytesPerSecond));
                         if (download.secondsRemaining !== null && download.secondsRemaining !== undefined)
                             parts.push(timeRemainingLabel(download.secondsRemaining));
-                        if (download.connectionCount > 1) parts.push(`${download.connectionCount} connections`);
+                        if (download.connectionCount > 1) parts.push(ladybirdT("{count} connections", { count: download.connectionCount }));
                     }
 
                     return parts.join(" · ");
@@ -462,12 +467,19 @@
                 if (isEmpty) {
                     downloadsStatus.textContent = "No downloads yet.";
                 } else if (activeCount > 0) {
-                    const paused = pausedCount > 0 ? `, ${pausedCount} paused` : "";
-                    downloadsStatus.textContent = `${pluralize(activeCount, "active download")}${paused} · ${pluralize(downloads.length, "item")} total.`;
+                    const paused = pausedCount > 0 ? ladybirdT(", {count} paused", { count: pausedCount }) : "";
+                    downloadsStatus.textContent = ladybirdT("{active}{paused} · {total} total.", {
+                        active: ladybirdT("{count} active downloads", { count: activeCount }),
+                        paused,
+                        total: ladybirdT("{count} items", { count: downloads.length }),
+                    });
                 } else if (pausedCount > 0) {
-                    downloadsStatus.textContent = `${pluralize(pausedCount, "paused download")} · ${pluralize(downloads.length, "item")} total.`;
+                    downloadsStatus.textContent = ladybirdT("{active} · {total} total.", {
+                        active: ladybirdT("{count} paused downloads", { count: pausedCount }),
+                        total: ladybirdT("{count} items", { count: downloads.length }),
+                    });
                 } else {
-                    downloadsStatus.textContent = `${pluralize(downloads.length, "download")} in this session.`;
+                    downloadsStatus.textContent = ladybirdT("{count} downloads in this session.", { count: downloads.length });
                 }
             }
 
