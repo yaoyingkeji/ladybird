@@ -298,7 +298,10 @@ done < <(jq -c '.[]' <<<"$UP_RELEASES")
 if [ "$DRY_RUN" != "true" ]; then
   STATE_LAST=0
   if [ -f "$STATE_FILE" ]; then
-    STATE_LAST=$(stat -c %Y "$STATE_FILE" 2>/dev/null || echo 0)
+    STATE_TS=$(jq -r '.timestamp // empty' "$STATE_FILE" 2>/dev/null || true)
+    if [ -n "$STATE_TS" ]; then
+      STATE_LAST=$(date -u -d "$STATE_TS" +%s 2>/dev/null || echo 0)
+    fi
   fi
   NOW=$(date +%s)
   if [ "$CHANGED" = "1" ] || [ $((NOW - STATE_LAST)) -ge "$HEARTBEAT_SECONDS" ]; then
