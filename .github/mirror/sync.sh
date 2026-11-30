@@ -32,7 +32,7 @@ CHANGED=0
 SUMMARY=""
 
 log() { printf '%s\n' "$*"; }
-sum() { SUMMARY+="$*"$'\n'; }
+sum() { SUMMARY+="$*"$'\n'; log "$*"; }
 die() { log "ERROR: $*"; exit 1; }
 
 # ---------------------------------------------------------------- upstream ---
