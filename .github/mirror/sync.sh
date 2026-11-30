@@ -224,6 +224,27 @@ UP_RELEASES=$(fetch_upstream_releases)
 FORK_RELEASES=$(gh api --paginate \
   "repos/${TARGET_REPO}/releases?per_page=100" | jq -s 'add // []')
 
+# GitHub ignores target_commitish when the tag already exists, and the
+# installation token may reject a commit that is not reachable from a branch
+# (returns "Resource not accessible by integration"). Omitting it lets the
+# release follow the existing tag.
+api_write() {
+  local method="$1" endpoint="$2" payload="$3" attempt err
+  for attempt in 1 2 3; do
+    if printf '%s' "$payload" \
+      | gh api -X "$method" "$endpoint" --input - >/dev/null 2>"$TMP_DIR/gh.err"; then
+      return 0
+    fi
+    err=$(cat "$TMP_DIR/gh.err" 2>/dev/null || true)
+    log "WARN: $method $endpoint failed (attempt $attempt/3): $err"
+    if grep -q 'already_exists' <<<"$err"; then
+      return 0
+    fi
+    sleep $((attempt * 5))
+  done
+  return 1
+}
+
 while IFS= read -r release; do
   if [ -z "$release" ]; then
     continue
@@ -232,9 +253,8 @@ while IFS= read -r release; do
   release_name=$(jq -r '.name // ""' <<<"$release")
   release_body=$(jq -r '.body // ""' <<<"$release")
   prerelease=$(jq -r '.prerelease' <<<"$release")
-  sha=$(git -C "$WORK" rev-parse --verify -q "refs/tags/${tag}^{commit}" || true)
 
-  if [ -z "$sha" ]; then
+  if ! git -C "$WORK" rev-parse --verify -q "refs/tags/${tag}^{commit}" >/dev/null; then
     sum "- release \`$tag\`: skipped (tag not found upstream)"
     continue
   fi
@@ -248,10 +268,9 @@ while IFS= read -r release; do
     if [ "$DRY_RUN" != "true" ]; then
       payload=$(jq -n \
         --arg tag "$tag" --arg name "$release_name" --arg body "$release_body" \
-        --arg sha "$sha" --argjson pre "$prerelease" \
-        '{tag_name:$tag, target_commitish:$sha, name:$name, body:$body, prerelease:$pre, draft:false}')
-      printf '%s' "$payload" \
-        | gh api -X POST "repos/${TARGET_REPO}/releases" --input - >/dev/null
+        --argjson pre "$prerelease" \
+        '{tag_name:$tag, name:$name, body:$body, prerelease:$pre, draft:false}')
+      api_write POST "repos/${TARGET_REPO}/releases" "$payload"
     fi
   else
     release_id=$(jq -r '.id' <<<"$existing")
@@ -266,8 +285,7 @@ while IFS= read -r release; do
           --arg name "$release_name" --arg body "$release_body" \
           --argjson pre "$prerelease" \
           '{name:$name, body:$body, prerelease:$pre, draft:false}')
-        printf '%s' "$payload" \
-          | gh api -X PATCH "repos/${TARGET_REPO}/releases/${release_id}" --input - >/dev/null
+        api_write PATCH "repos/${TARGET_REPO}/releases/${release_id}" "$payload"
       fi
     fi
   fi
