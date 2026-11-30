@@ -289,30 +289,36 @@ endif()
 
 qt_add_executable(ladybird main.cpp ladybird.qrc)
 
-# UI/Qt/translations/ladybird_zh_CN.ts is the single source of truth for fork translations. Qt Linguist compiles it
-# to a .qm catalog, which is embedded in the binary so packages need no extra translation files at runtime.
-if (LADYBIRD_HAVE_QT_LINGUIST)
-    qt_add_translation(LADYBIRD_TRANSLATION_QM_FILES
-        translations/ladybird_zh_CN.ts
+# UI/Qt/translations/ladybird_zh_CN.ts is the single source of truth for fork translations. A host lrelease compiles
+# it to a .qm catalog, which is embedded in the binary so packages need no extra translation files at runtime.
+if (LADYBIRD_HAVE_LRELEASE)
+    set(LADYBIRD_TRANSLATION_TS "${CMAKE_CURRENT_SOURCE_DIR}/translations/ladybird_zh_CN.ts")
+    set(LADYBIRD_TRANSLATION_QM "${CMAKE_CURRENT_BINARY_DIR}/ladybird_zh_CN.qm")
+    set_source_files_properties("${LADYBIRD_TRANSLATION_QM}" PROPERTIES GENERATED TRUE QT_RESOURCE_ALIAS ladybird_zh_CN.qm)
+
+    add_custom_command(
+        OUTPUT "${LADYBIRD_TRANSLATION_QM}"
+        COMMAND "${LRELEASE_EXECUTABLE}" -qm "${LADYBIRD_TRANSLATION_QM}" "${LADYBIRD_TRANSLATION_TS}"
+        DEPENDS "${LADYBIRD_TRANSLATION_TS}"
+        COMMENT "Compiling Simplified Chinese Qt translation catalog"
+        VERBATIM
     )
-    foreach(qm_file IN LISTS LADYBIRD_TRANSLATION_QM_FILES)
-        get_filename_component(qm_name "${qm_file}" NAME)
-        set_property(SOURCE "${qm_file}" PROPERTY QT_RESOURCE_ALIAS "${qm_name}")
-    endforeach()
+    add_custom_target(ladybird_translation_qm ALL DEPENDS "${LADYBIRD_TRANSLATION_QM}")
 
     qt_add_resources(ladybird "ladybird_translations"
         PREFIX "/translations"
-        FILES ${LADYBIRD_TRANSLATION_QM_FILES}
+        FILES "${LADYBIRD_TRANSLATION_QM}"
     )
+    add_dependencies(ladybird ladybird_translation_qm)
 
     # The catalog is embedded in the executable, but also install it so packages carry a visible translation asset
     # and downstream packagers can replace it if needed.
-    install(FILES ${LADYBIRD_TRANSLATION_QM_FILES}
+    install(FILES "${LADYBIRD_TRANSLATION_QM}"
         DESTINATION "share/ladybird/translations"
         COMPONENT ladybird_Runtime
     )
 else()
-    message(STATUS "Skipping Qt translation catalog: LinguistTools not available")
+    message(STATUS "Skipping Qt translation catalog: lrelease not available")
 endif()
 
 target_link_libraries(ladybird PRIVATE ladybird_impl)

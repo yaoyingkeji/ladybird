@@ -302,14 +302,6 @@
           "name": "qtsvg",
           "platform": "linux",
           "default-features": false
-        },
-        {
-          "name": "qttools",
-          "platform": "linux",
-          "default-features": false,
-          "features": [
-            "linguist"
-          ]
         }
       ]
     },
@@ -467,10 +459,6 @@
     },
     {
       "name": "qtsvg",
-      "version": "6.11.3#0"
-    },
-    {
-      "name": "qttools",
       "version": "6.11.3#0"
     },
     {
