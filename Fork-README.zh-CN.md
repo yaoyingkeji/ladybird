@@ -72,8 +72,8 @@ Debian 包版本为 `<版本号>-1`。上游标签可用 `git ls-remote` 自动�
 | --- | --- | --- |
 | [`.github/workflows/fork-build.yml`](.github/workflows/fork-build.yml) | `main` push（忽略纯 Markdown）/ `workflow_dispatch`（可指定 `version`、`ref`） | 构建 AppImage、主 deb、dbgsym deb 与校验和，经门禁后覆盖 `auto-latest` |
 | [`.github/workflows/fork-verify.yml`](.github/workflows/fork-verify.yml) | 被 `fork-build.yml` 复用 | 发布门禁：包元数据/大小/glibc/i18n 资源、`.ts` 与 WebUI 生成结果、工作流命名 |
-| [`.github/workflows/fork-sync.yml`](.github/workflows/fork-sync.yml) | 仅 `workflow_dispatch` | 手动增强同步：有变化才严格镜像 `master`、同步标签/发布，并合并上游 `master` 到 `main` |
-| `.github/workflows/ladybird-sync.yml` | 原有 schedule + `workflow_dispatch` | 历史镜像工作流，承担每日上游检测（当前 03:17 UTC）；保留不动，避免与 fork-sync 双份同步 |
+| [`.github/workflows/fork-sync.yml`](.github/workflows/fork-sync.yml) | 每日 01:30 UTC + `workflow_dispatch` | 有变化才严格镜像 `master`、同步标签/发布，并合并上游 `master` 到 `main`；镜像发布不抢占“最新发布” |
+| `.github/workflows/ladybird-sync.yml` | 仅 `workflow_dispatch` | 历史镜像工作流，保留用于手动 dry-run；已取消 schedule，避免与 fork-sync 双份同步 |
 
 - `fork-build` 与上游同步互不触发：上游同步只在自身 schedule/手动运行时执行；`main` 收到合并提交后才触发构建。
 - `verify` 失败时 `release` 不会运行，旧发布资产保持不变。

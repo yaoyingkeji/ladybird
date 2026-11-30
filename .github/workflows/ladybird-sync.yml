@@ -1,9 +1,8 @@
 name: Ladybird 上游镜像同步
 
+# 每日定时同步已迁移到 fork-sync.yml（01:30 UTC，含镜像与合并到 main）。
+# 本历史工作流保留用于手动 dry-run，不再设置 schedule，避免重复同步。
 on:
-  schedule:
-    # 03:17 UTC = 11:17 Asia/Shanghai
-    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

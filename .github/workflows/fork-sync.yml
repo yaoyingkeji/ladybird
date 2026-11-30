@@ -1,17 +1,13 @@
-name: Fork Sync (manual)
+name: Fork Sync
 
 # fork-owned: true
-# 分工说明 / Division of labour:
-# 1. 日常上游镜像由历史工作流 .github/workflows/ladybird-sync.yml 承担（它自带 schedule，
-#    当前为每日 03:17 UTC）。本工作流不修改它、不重命名它，也不会添加 schedule cron。
-#    需求中提到的“每日 01:30 UTC 检查”已由该历史工作流覆盖；若要调整时间，请单独修改
-#    ladybird-sync.yml，本文件不碰它。
-# 2. 本文件是手动触发的增强同步：master 严格镜像 + merge 到 main + 标签/发布镜像，
-#    并且只在检测到变化时执行。发布统一设置 make_latest:false，保证 auto-latest 仍是“最新发布”。
-# 3. 不修改上游工作流文件：master 按上游原样镜像；merge 到 main 时保留本 fork 自建的
-#    fork-* 工作流、.github/mirror/、state/ 与中文文档，不手工改写任何上游 .github/workflows 文件。
+# 每日 01:30 UTC 检查上游，只有发生变化时才同步：master 严格镜像、merge 到 main、镜像标签与发布。
+# 镜像发布统一设置 make_latest:false，保证 auto-latest 仍是仓库的“最新发布”。
+# 历史工作流 ladybird-sync.yml 保留但改为仅手动触发，避免双份同步；上游工作流文件不做手工改写。
 
 on:
+  schedule:
+    - cron: '30 1 * * *'
   workflow_dispatch:
 
 permissions:
