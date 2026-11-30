@@ -2,8 +2,8 @@ name: Fork Build
 
 # fork-owned: true
 # 本仓库（yaoyingkeji/ladybird）自建的最新构建工作流。
-# 只监听 main 的代码改动；上游镜像由历史工作流 .github/workflows/ladybird-sync.yml
-# 通过 schedule / workflow_dispatch 负责，本工作流不触发它，也不与它共用 concurrency 组。
+# 只监听 main 的代码改动；上游镜像由 .github/workflows/fork-sync.yml 通过每日 01:30 UTC
+# 计划与 workflow_dispatch 负责，本工作流不触发它，也不与它共用 concurrency 组。
 # 纯 Markdown 改动不触发耗时构建（包括 Fork-README 与本地化手册）。
 
 run-name: "Fork build from ${{ inputs.ref || github.ref_name }}"
