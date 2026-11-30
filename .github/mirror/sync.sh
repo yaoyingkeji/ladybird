@@ -3,7 +3,9 @@
 # Mirror LadybirdBrowser/ladybird into this repository.
 #
 #   branches : master + release/*   (strict, including deletions)
-#   tags     : all tags             (strict, including deletions)
+#   tags     : all upstream tags are mirrored; an upstream tag deletion is
+#              applied only to tags this job previously mirrored. Tags the
+#              user created themselves are never deleted.
 #   releases : create/update notes + assets (never deletes releases)
 #   untouched: main and every branch that is not master / release/*
 #
@@ -24,6 +26,7 @@ DRY_RUN="${DRY_RUN:-false}"
 WORK="${RUNNER_TEMP:-/tmp}/ladybird-mirror.git"
 STATE_DIR="${GITHUB_WORKSPACE:-.}/state"
 STATE_FILE="${STATE_DIR}/last-run.json"
+MIRRORED_TAGS_FILE="${STATE_DIR}/mirrored-tags.json"
 HEARTBEAT_SECONDS=$((30 * 24 * 3600))
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR" "$WORK"' EXIT
@@ -109,9 +112,22 @@ done <<<"$UP_TAGS"
 DEL_BRANCHES=$(comm -13 \
   <(printf '%s\n' "$UP_RELEASE_BRANCHES" | sed '/^$/d') \
   <(printf '%s\n' "$FORK_RELEASE_BRANCHES" | sed '/^$/d'))
+
+# Only tags that this job previously mirrored may be deleted. Tags created by
+# the user (or any tag we never adopted) are never touched.
+MANAGED_TAGS=""
+if [ -f "$MIRRORED_TAGS_FILE" ]; then
+  MANAGED_TAGS=$(jq -r '.tags[]?' "$MIRRORED_TAGS_FILE" 2>/dev/null | sort -u || true)
+else
+  # First run: adopt the current upstream tags. Delete nothing on init.
+  MANAGED_TAGS="$UP_TAGS"
+fi
+FORK_MANAGED_TAGS=$(comm -12 \
+  <(printf '%s\n' "$FORK_TAGS" | sed '/^$/d' | sort) \
+  <(printf '%s\n' "$MANAGED_TAGS" | sed '/^$/d' | sort))
 DEL_TAGS=$(comm -13 \
-  <(printf '%s\n' "$UP_TAGS" | sed '/^$/d') \
-  <(printf '%s\n' "$FORK_TAGS" | sed '/^$/d'))
+  <(printf '%s\n' "$UP_TAGS" | sed '/^$/d' | sort) \
+  <(printf '%s\n' "$FORK_MANAGED_TAGS" | sed '/^$/d' | sort))
 
 while IFS= read -r branch; do
   if [ -n "$branch" ]; then
@@ -151,13 +167,25 @@ else
     fi
   done <<<"$DEL_BRANCHES"
 
+  TAG_PRUNE_FAILED=0
   while IFS= read -r tag; do
     if [ -n "$tag" ]; then
       log "Deleting tag $tag"
-      git -C "$WORK" push "$TARGET_URL" --delete "refs/tags/$tag" \
-        || log "WARN: failed to delete tag $tag"
+      if ! git -C "$WORK" push "$TARGET_URL" --delete "refs/tags/$tag"; then
+        log "WARN: failed to delete tag $tag"
+        TAG_PRUNE_FAILED=1
+      fi
     fi
   done <<<"$DEL_TAGS"
+
+  # Record the upstream tag set as "managed". If a deletion failed, keep the
+  # previous list so the next run retries it.
+  if [ "${TAG_PRUNE_FAILED:-0}" = "0" ]; then
+    mkdir -p "$STATE_DIR"
+    printf '%s\n' "$UP_TAGS" \
+      | jq -R -s 'split("\n") | map(select(length > 0)) | {tags: .}' \
+      > "$MIRRORED_TAGS_FILE"
+  fi
 fi
 
 # ---------------------------------------------------------------- releases ---
