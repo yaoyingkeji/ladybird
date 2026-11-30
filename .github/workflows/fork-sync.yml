@@ -1,0 +1,225 @@
+name: Fork Sync (manual)
+
+# fork-owned: true
+# 分工说明 / Division of labour:
+# 1. 日常上游镜像由历史工作流 .github/workflows/ladybird-sync.yml 承担（它自带 schedule，
+#    当前为每日 03:17 UTC）。本工作流不修改它、不重命名它，也不会添加 schedule cron。
+#    需求中提到的“每日 01:30 UTC 检查”已由该历史工作流覆盖；若要调整时间，请单独修改
+#    ladybird-sync.yml，本文件不碰它。
+# 2. 本文件是手动触发的增强同步：master 严格镜像 + merge 到 main + 标签/发布镜像，
+#    并且只在检测到变化时执行。发布统一设置 make_latest:false，保证 auto-latest 仍是“最新发布”。
+# 3. 不修改上游工作流文件：master 按上游原样镜像；merge 到 main 时保留本 fork 自建的
+#    fork-* 工作流、.github/mirror/、state/ 与中文文档，不手工改写任何上游 .github/workflows 文件。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: LadybirdBrowser/ladybird
+
+jobs:
+  sync:
+    name: 手动增强同步
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          # 上游分支可能改动 .github/workflows/ 下的文件，GITHUB_TOKEN 没有 workflows 权限；
+          # 有 PAT 时使用仓库 secret SYNC_TOKEN。
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - name: Detect upstream changes
+        id: detect
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'yaoyingkeji'
+          git config user.email 'yaoyingkeji@yaoying.vip'
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git" 2>/dev/null || true
+
+          # 只取上游 master 与标签；不碰上游工作流文件，也不拉 refs/pull/*（数量过大）。
+          git fetch --prune --force --tags upstream '+refs/heads/master:refs/remotes/upstream/master'
+          git fetch --prune --force origin \
+            '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+
+          work=$(mktemp -d)
+          changed=0
+          details=()
+
+          upstream_master=$(git rev-parse refs/remotes/upstream/master)
+          fork_master=$(git rev-parse refs/remotes/origin/master 2>/dev/null || echo '')
+          if [ "$fork_master" != "$upstream_master" ]; then
+            details+=("master 严格镜像 \`${upstream_master:0:12}\`")
+            changed=1
+          fi
+
+          # 标签：上游新增或指向变化的都要镜像；auto-latest 是本 fork 自建标签，上游没有，不会被删除。
+          git ls-remote --tags --refs upstream | awk '{print $2" "$1}' | sed 's#refs/tags/##' | sort > "$work/upstream-tags"
+          git ls-remote --tags --refs origin | awk '{print $2" "$1}' | sed 's#refs/tags/##' | sort > "$work/fork-tags"
+          while read -r name sha; do
+            [ -z "$name" ] && continue
+            fork_sha=$(awk -v n="$name" '$1 == n { print $2 }' "$work/fork-tags")
+            if [ "$fork_sha" != "$sha" ]; then
+              details+=("标签更新 \`$name\`")
+              changed=1
+            fi
+          done < "$work/upstream-tags"
+
+          # 发布：缺失，或名称、说明、预发布标记、附件有变化。
+          # GitHub 不允许设置发布作者与发布时间，这两项由 mirror-release.jq 写在说明顶部。
+          release_sig() { jq -c '[.name, (.draft|tostring), (.prerelease|tostring), (.body // "")]'; }
+          asset_sig() { jq -c '[.assets[]? | .name + ":" + (.size|tostring)]'; }
+
+          while read -r tag; do
+            [ -z "$tag" ] && continue
+
+            gh api "repos/${UPSTREAM_REPO}/releases/tags/${tag}" > "$work/upstream.json"
+            jq -f .github/scripts/mirror-release.jq \
+              --arg repo "$UPSTREAM_REPO" --arg server "$GITHUB_SERVER_URL" \
+              "$work/upstream.json" > "$work/expected.json"
+
+            expected="$(release_sig < "$work/expected.json")$(asset_sig < "$work/upstream.json")"
+
+            if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > "$work/fork.json" 2>/dev/null; then
+              details+=("新增发布 \`$tag\`")
+              changed=1
+            else
+              actual="$(release_sig < "$work/fork.json")$(asset_sig < "$work/fork.json")"
+              if [ "$expected" != "$actual" ]; then
+                details+=("发布更新 \`$tag\`")
+                changed=1
+              fi
+            fi
+          done < <(gh api --paginate "repos/${UPSTREAM_REPO}/releases?per_page=100" --jq '.[].tag_name')
+
+          # 上游 master 是否前进（决定是否合并到 main）
+          master_changed=false
+          if ! git merge-base --is-ancestor refs/remotes/upstream/master HEAD; then
+            master_changed=true
+          fi
+
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "master_changed=$master_changed" >> "$GITHUB_OUTPUT"
+
+          if [ "$changed" = "0" ]; then
+            echo "上游没有更新，跳过同步。"
+            echo "### 上游没有更新 / No upstream changes" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "检测到上游更新："
+            printf '%s\n' "${details[@]}"
+            {
+              echo "### 检测到上游更新 / Upstream changes detected"
+              echo
+              printf -- '- %s\n' "${details[@]}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Mirror master strictly
+        if: steps.detect.outputs.changed == '1'
+        run: |
+          set -euo pipefail
+          # 严格镜像：master 与上游完全一致；上游工作流文件随 master 原样同步，不做手工修改。
+          git push --force origin refs/remotes/upstream/master:refs/heads/master
+          echo "master 已强制镜像到 $(git rev-parse --short refs/remotes/upstream/master)"
+
+      - name: Mirror upstream tags
+        if: steps.detect.outputs.changed == '1'
+        run: |
+          set -euo pipefail
+          # 仅推送上游存在的标签，避免碰本 fork 自建的 auto-latest 滚动标签。
+          git fetch --prune --force upstream '+refs/tags/*:refs/tags/*'
+          while read -r tag; do
+            [ -z "$tag" ] && continue
+            git push --force origin "refs/tags/$tag:refs/tags/$tag"
+          done < <(git ls-remote --tags --refs upstream | awk -F/ '{ print $NF }')
+
+      - name: Mirror upstream releases
+        if: steps.detect.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+
+          while read -r tag; do
+            [ -z "$tag" ] && continue
+
+            gh api "repos/${UPSTREAM_REPO}/releases/tags/${tag}" > "$work/upstream.json"
+            # 说明顶部附加上游作者与发布时间；make_latest 设为 false，
+            # 本仓库的“最新发布”继续由 fork-build.yml 的 auto-latest 占据。
+            jq -f .github/scripts/mirror-release.jq \
+              --arg repo "$UPSTREAM_REPO" --arg server "$GITHUB_SERVER_URL" \
+              "$work/upstream.json" > "$work/payload.json"
+
+            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > "$work/fork.json" 2>/dev/null; then
+              fork_id=$(jq -r .id "$work/fork.json")
+              echo "更新发布 $tag"
+              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${fork_id}" \
+                --input "$work/payload.json" > /dev/null
+            else
+              echo "创建发布 $tag"
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
+                --input "$work/payload.json" > /dev/null
+            fi
+
+            # 同步发布附件（上游目前没有附件，保留通用逻辑）
+            while read -r asset; do
+              [ -z "$asset" ] && continue
+              if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" \
+                --jq ".assets[]? | select(.name == \"${asset}\") | .name" | grep -q .; then
+                echo "同步附件 $tag/$asset"
+                mkdir -p "$work/assets"
+                gh release download "$tag" --repo "$UPSTREAM_REPO" \
+                  --pattern "$asset" --dir "$work/assets"
+                gh release upload "$tag" "$work/assets/$asset" \
+                  --repo "$GITHUB_REPOSITORY" --clobber
+              fi
+            done < <(jq -r '.assets[]?.name' "$work/upstream.json")
+          done < <(gh api --paginate "repos/${UPSTREAM_REPO}/releases?per_page=100" --jq '.[].tag_name')
+
+      - name: Merge upstream master into main
+        if: steps.detect.outputs.master_changed == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name 'yaoyingkeji'
+          git config user.email 'yaoyingkeji@yaoying.vip'
+          git fetch upstream master
+
+          if git merge-base --is-ancestor upstream/master HEAD; then
+            echo "main 已包含上游 master，无需合并。"
+            exit 0
+          fi
+
+          # 固定用合并而不是变基：fork 的本地化、打包与测试提交保持原样。
+          # --no-commit 让我们在提交前把 fork 自有文件恢复成本地版本；
+          # 上游工作流文件不做任何手工改写，只随上游提交自然进入 main。
+          git merge --no-commit --no-ff upstream/master
+          for f in \
+            .github/workflows/fork-build.yml \
+            .github/workflows/fork-verify.yml \
+            .github/workflows/fork-sync.yml \
+            .github/workflows/ladybird-sync.yml \
+            .github/scripts/release-notes.sh \
+            .github/scripts/mirror-release.jq \
+            .github/mirror/README.md \
+            .github/mirror/sync.sh \
+            Fork-README.zh-CN.md \
+            Documentation/ForkLocalization.zh-CN.md; do
+            git checkout --ours -- "$f" 2>/dev/null || true
+          done
+          git add -A
+          git commit --no-edit
+          git push origin HEAD:main
+          echo "main 已合并上游 master: $(git rev-parse --short upstream/master)"

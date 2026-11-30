@@ -1,0 +1,318 @@
+name: Fork Verify
+
+# fork-owned: true
+# 发布门禁：由 fork-build.yml 调用；静态检查 + 产物检查全部通过才允许发布到 auto-latest。
+# 历史工作流 ladybird-sync.yml 保留不动；本 fork 自己维护的工作流统一使用 fork- 前缀。
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: '本次构建的版本号'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  static:
+    name: Source checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7.0.1
+
+      - name: Fork configuration
+        run: |
+          set -euo pipefail
+          for f in \
+            .github/workflows/fork-build.yml \
+            .github/workflows/fork-sync.yml \
+            .github/workflows/fork-verify.yml \
+            .github/scripts/release-notes.sh \
+            .github/scripts/mirror-release.jq \
+            Fork-README.zh-CN.md \
+            Documentation/ForkLocalization.zh-CN.md; do
+            test -s "$f"
+          done
+
+          # 命名约定：带 fork-owned 标记的工作流必须叫 fork-*.yml。
+          # ladybird-sync.yml 是历史镜像工作流，不带标记，保留原名、不重命名、不删除。
+          for f in .github/workflows/fork-build.yml \
+                   .github/workflows/fork-verify.yml \
+                   .github/workflows/fork-sync.yml; do
+            grep -qF 'fork-owned: true' "$f"
+          done
+          for f in .github/workflows/*.yml; do
+            if grep -qF 'fork-owned: true' "$f"; then
+              case "${f##*/}" in
+                fork-*.yml) ;;
+                *) echo "fork 工作流文件名必须以 fork- 开头: $f"; exit 1 ;;
+              esac
+            fi
+          done
+          # 旧文件名不能回来（上游同步时可能带回来）
+          for f in build-packages.yml sync-upstream.yml verify-packages.yml; do
+            test ! -e ".github/workflows/$f"
+          done
+
+          # 包名与版本号不能带发行版标识。上游 cpack 配置可能被合并回来，
+          # 此时 fork-build.yml 的 "Apply fork Debian package metadata" 步骤会在构建时改写。
+          if grep -qF 'set(CPACK_DEBIAN_PACKAGE_RELEASE "1")' Meta/CMake/cpack_project_config.cmake; then
+            echo "Debian release 已是固定 1"
+          else
+            grep -qF 'set(CPACK_DEBIAN_PACKAGE_RELEASE "1")' .github/workflows/fork-build.yml
+          fi
+          if grep -qE 'set\(CPACK_DEBIAN_PACKAGE_RELEASE.*ubuntu' Meta/CMake/cpack_project_config.cmake; then
+            # 构建工作流会改写它；这里只确认改写逻辑存在，避免静态检查误报。
+            grep -qF 'set(CPACK_DEBIAN_PACKAGE_RELEASE "1")' .github/workflows/fork-build.yml \
+              || { echo "Debian release 号不应包含发行版标识"; exit 1; }
+          fi
+
+      - name: Documentation links
+        run: |
+          set -euo pipefail
+          # 上游 README 保持原样，fork 专属说明放在单独的中文文档里。
+          grep -qF 'releases/tag/auto-latest' Fork-README.zh-CN.md
+          grep -qF 'actions/workflows/fork-build.yml' Fork-README.zh-CN.md
+          grep -qF 'tree/main' Fork-README.zh-CN.md
+          grep -qF 'gen_webui_i18n.py' Documentation/ForkLocalization.zh-CN.md
+          grep -qF 'lrelease' Documentation/ForkLocalization.zh-CN.md
+          if grep -qE 'auto-daily|auto-build' Fork-README.zh-CN.md; then
+            echo "fork 文档中仍有旧分支或旧标签引用"
+            exit 1
+          fi
+
+      - name: Install Qt translation tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qttools5-dev-tools qt6-tools-dev-tools
+          command -v lrelease || command -v lrelease-qt6 || command -v lrelease-qt5
+
+      - name: Qt translations compile and validation
+        run: |
+          set -euo pipefail
+          ts=UI/Qt/translations/ladybird_zh_CN.ts
+          test -s "$ts"
+          lrelease_bin=$(command -v lrelease || command -v lrelease-qt6 || command -v lrelease-qt5)
+          qm=$(mktemp --suffix=.qm)
+          log=$(mktemp)
+          "$lrelease_bin" -qm "$qm" "$ts" 2> "$log"
+          test -s "$qm"
+          cat "$log"
+          if grep -qiE 'unfinished|translation is empty|error' "$log"; then
+            echo "lrelease 报告了未完成或空译文"
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          path = 'UI/Qt/translations/ladybird_zh_CN.ts'
+          root = ET.parse(path).getroot()
+          contexts = {}
+          for context in root.findall('context'):
+              name = context.findtext('name') or ''
+              contexts[name] = context
+
+          webui = contexts.get('WebUI')
+          if webui is None:
+              print('缺少 WebUI context')
+              raise SystemExit(1)
+          messages = webui.findall('message')
+          if len(messages) < 100:
+              print(f'WebUI context 词条异常偏少: {len(messages)}')
+              raise SystemExit(1)
+
+          placeholder_re = re.compile(r'\{[^{}]+\}')
+          errors = []
+          for name, context in contexts.items():
+              for message in context.findall('message'):
+                  source_node = message.find('source')
+                  translation_node = message.find('translation')
+                  if source_node is None:
+                      continue
+                  source = ''.join(source_node.itertext())
+                  if translation_node is None:
+                      if name == 'WebUI':
+                          errors.append(f'WebUI 缺少 translation 节点: {source!r}')
+                      continue
+                  if translation_node.get('type') == 'unfinished':
+                      errors.append(f'{name}: 仍有 unfinished 译文: {source!r}')
+                  translation = ''.join(translation_node.itertext())
+                  if name == 'WebUI' and not translation.strip():
+                      errors.append(f'WebUI 存在空译文: {source!r}')
+                  source_placeholders = Counter(placeholder_re.findall(source))
+                  target_placeholders = Counter(placeholder_re.findall(translation))
+                  if source_placeholders != target_placeholders:
+                      errors.append(
+                          f'{name}: 占位符不一致 {source!r}: '
+                          f'source={sorted(source_placeholders.elements())} '
+                          f'translation={sorted(target_placeholders.elements())}'
+                      )
+
+          if errors:
+              for error in errors[:40]:
+                  print(error)
+              if len(errors) > 40:
+                  print(f'... 另有 {len(errors) - 40} 个问题')
+              raise SystemExit(1)
+          print(f'Qt 译文检查通过: WebUI {len(messages)} 条，共 {len(contexts)} 个 context')
+          PY
+
+      - name: WebUI i18n generator
+        run: |
+          set -euo pipefail
+          # .ts 是唯一译文源；WebUI 使用的 JS 词典必须由脚本从 WebUI context 生成。
+          # --check 直接比较生成结果与已提交文件，返回非 0 即说明存在 diff。
+          test -s scripts/gen_webui_i18n.py
+          python3 scripts/gen_webui_i18n.py --check
+          git diff --exit-code --
+
+      - name: No hardcoded Chinese in HTML/JS
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+
+          cjk = re.compile('[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]')
+          comments = re.compile(r'<!--.*?-->|/\*.*?\*/|//[^\n]*', re.S)
+          roots = [
+              pathlib.Path('Base/res/ladybird/about-pages'),
+              pathlib.Path('Base/res/ladybird/templates'),
+              pathlib.Path('Base/res/ladybird'),
+          ]
+          paths = set()
+          for root in roots:
+              if root.is_dir():
+                  paths.update(root.rglob('*.html'))
+                  paths.update(root.rglob('*.js'))
+          bad = []
+          for path in sorted(paths):
+              # i18n.js 是生成器产物，中文词条只放在这里。
+              if path.name == 'i18n.js':
+                  continue
+              text = comments.sub('', path.read_text(encoding='utf-8', errors='replace'))
+              for number, line in enumerate(text.splitlines(), 1):
+                  if cjk.search(line):
+                      bad.append(f'{path}:{number}: {line.strip()[:120]}')
+          if bad:
+              for item in bad[:40]:
+                  print(item)
+              if len(bad) > 40:
+                  print(f'... 另有 {len(bad) - 40} 处硬编码中文')
+              raise SystemExit(1)
+          print(f'HTML/JS 硬编码中文检查通过（已排除 i18n.js，扫描 {len(paths)} 个文件）')
+          PY
+
+  packages:
+    name: Package checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Package names, checksums and Debian metadata
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          cd assets
+          ls -lh
+
+          app=$(find . -maxdepth 1 -name '*.AppImage' -printf '%f\n')
+          deb=$(find . -maxdepth 1 -name 'ladybird_*.deb' ! -name 'ladybird-dbgsym_*' -printf '%f\n')
+          dbg=$(find . -maxdepth 1 -name 'ladybird-dbgsym_*.deb' -printf '%f\n')
+          [ -n "$app" ] && [ -n "$deb" ] && [ -n "$dbg" ]
+          total=$(find . -maxdepth 1 \( -name '*.AppImage' -o -name '*.deb' \) | wc -l)
+          [ "$total" -eq 3 ]
+          [ "$app" = "ladybird-${VERSION}-Linux-x86_64.AppImage" ]
+          [ "$deb" = "ladybird_${VERSION}-1_amd64.deb" ]
+          [ "$dbg" = "ladybird-dbgsym_${VERSION}-1_amd64.deb" ]
+          if printf '%s\n' "$app" "$deb" "$dbg" | grep -qi 'ubuntu'; then
+            echo "发布包文件名不应包含发行版标识"
+            exit 1
+          fi
+
+          test -s SHA256SUMS.txt
+          test -s "SHA256SUMS-${VERSION}.txt"
+          cmp -s SHA256SUMS.txt "SHA256SUMS-${VERSION}.txt"
+          sha256sum -c SHA256SUMS.txt
+
+          ver=$(dpkg-deb -f "$deb" Version)
+          [ "$ver" = "${VERSION}-1" ]
+          deps=$(dpkg-deb -f "$deb" Depends)
+          printf '%s\n' "$deps" | grep -q 'libc6'
+          if printf '%s\n' "$deps" | grep -q '2.39'; then
+            echo "主包依赖了 glibc 2.39"
+            exit 1
+          fi
+          dbgdep=$(dpkg-deb -f "$dbg" Depends)
+          [ "$dbgdep" = "ladybird (= ${VERSION}-1)" ]
+          # grep -q can close the pipe early and make dpkg-deb fail under pipefail, so read to a file first.
+          dbg_contents=$(mktemp)
+          trap 'rm -f "$dbg_contents"' EXIT
+          dpkg-deb -c "$dbg" > "$dbg_contents"
+          grep -qF '/usr/lib/debug/.build-id/' "$dbg_contents"
+
+          [ "$(stat -c %s "$app")" -gt 104857600 ]
+          [ "$(stat -c %s "$deb")" -gt 52428800 ]
+          [ "$(stat -c %s "$dbg")" -gt 52428800 ]
+
+      - name: glibc compatibility
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          cd assets
+          app="ladybird-${VERSION}-Linux-x86_64.AppImage"
+          chmod +x "$app"
+
+          max_strings=$( (strings "$app" | grep -oE 'GLIBC_2\.[0-9]{1,2}(\.[0-9]+)?' \
+            | sed -E 's/^GLIBC_2\.([0-9]+).*/\1/' | sort -n | tail -1) || true )
+          ./"$app" --appimage-extract > /dev/null
+          test -x squashfs-root/usr/bin/Ladybird
+          max_elf=$( (find squashfs-root -type f -perm /111 -print0 \
+            | xargs -0 -r file \
+            | awk -F': ' '/ELF/{print $1}' \
+            | while IFS= read -r f; do readelf --version-info "$f" 2>/dev/null || true; done \
+            | grep -oE 'GLIBC_2\.[0-9]{1,2}(\.[0-9]+)?' \
+            | sed -E 's/^GLIBC_2\.([0-9]+).*/\1/' | sort -n | tail -1) || true )
+
+          if [ -z "$max_strings" ] && [ -z "$max_elf" ]; then
+            echo "没有找到任何 glibc 版本信息，无法确认兼容性"
+            exit 1
+          fi
+          for v in "$max_strings" "$max_elf"; do
+            [ -n "$v" ] || continue
+            echo "检测到最高 glibc 次版本: 2.$v"
+            if [ "$v" -gt 35 ]; then
+              echo "要求 glibc 2.$v，高于目标 2.35"
+              exit 1
+            fi
+          done
+
+      - name: Localization in the AppImage
+        run: |
+          set -euo pipefail
+          cd assets
+          # WebUI 词典由 scripts/gen_webui_i18n.py 从 .ts 生成，随 Base/res 一起安装。
+          i18n=$(find squashfs-root -type f -name i18n.js | head -1)
+          test -n "$i18n"
+          test -s "$i18n"
+          grep -qF 'zh-CN' "$i18n"
+          grep -qF '真正独立的网页浏览器。' "$i18n"
+          # 原生 Qt 译文编译为 .qm，由构建安装到 AppImage 的资源目录。
+          qm=$(find squashfs-root -type f \( -name '*zh_CN*.qm' -o -name '*zh-CN*.qm' \) | head -1)
+          test -n "$qm"
+          test -s "$qm"
+          echo "中文界面资源与字符串检查通过"
