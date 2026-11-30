@@ -17,9 +17,11 @@
 #include <QLocale>
 #include <QString>
 #include <QTranslator>
+#include <QWidget>
 #include <QtGlobal>
 
 #include <cstring>
+#include <memory>
 
 namespace Ladybird {
 
@@ -27,7 +29,7 @@ namespace {
 
 // The compiled Qt Linguist catalog. Keeping a single shared catalog lets localize() and every installed
 // DictionaryTranslator instance resolve strings identically, regardless of which QObject owns the translator.
-QTranslator s_catalog;
+std::unique_ptr<QTranslator> s_catalog;
 bool s_initialized { false };
 QString s_language_code { "en" };
 QString s_language_override;
@@ -66,14 +68,14 @@ static QString resolve_language_code()
 
 static void rebuild_catalog()
 {
-    s_catalog.clear();
+    s_catalog = std::make_unique<QTranslator>();
     s_language_code = resolve_language_code();
     if (s_language_code != QLatin1String("zh-CN"))
         return;
 
     // The .qm file is embedded in the ladybird executable through ladybird.qrc and the Qt resource system added in
     // UI/Qt/CMakeLists.txt. English needs no catalog: Qt falls back to the source strings.
-    if (!s_catalog.load(QStringLiteral(":/translations/ladybird_zh_CN.qm")))
+    if (!s_catalog->load(QStringLiteral(":/translations/ladybird_zh_CN.qm")))
         qWarning("Unable to load the Simplified Chinese translation catalog");
 }
 
@@ -136,7 +138,7 @@ bool ui_translation_enabled()
 {
     if (!s_initialized)
         initialize();
-    return !s_catalog.isEmpty();
+    return !s_catalog->isEmpty();
 }
 
 void add_language_change_listener(void* context, LanguageChangeListener callback)
@@ -170,7 +172,7 @@ QString localize(AK::StringView text)
         return {};
 
     auto utf8_source = QByteArray { text.characters_without_null_termination(), static_cast<qsizetype>(text.length()) };
-    auto translated = s_catalog.translate("Ladybird", utf8_source.constData(), nullptr, -1);
+    auto translated = s_catalog->translate("Ladybird", utf8_source.constData(), nullptr, -1);
     if (!translated.isEmpty())
         return translated;
     return qstring_from_ak_string(text);
@@ -193,12 +195,12 @@ QString DictionaryTranslator::translate(char const*, char const* source_text, ch
 
     // All fork-maintained strings live in the "Ladybird" context of ladybird_zh_CN.ts. Mapping every tr() context to
     // it means we do not have to rewrite upstream call sites just to add translations.
-    return s_catalog.translate("Ladybird", source_text, nullptr, -1);
+    return s_catalog->translate("Ladybird", source_text, nullptr, -1);
 }
 
 bool DictionaryTranslator::isEmpty() const
 {
-    return s_catalog.isEmpty();
+    return s_catalog->isEmpty();
 }
 
 }
