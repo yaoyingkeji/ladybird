@@ -1,0 +1,54 @@
+name: Ladybird mirror sync
+
+on:
+  schedule:
+    # 03:17 UTC = 11:17 Asia/Shanghai
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only detect and report differences; do not write anything'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ladybird-mirror-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout control files
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            .github/mirror
+            state
+
+      - name: Detect and mirror upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          UPSTREAM_REPO: LadybirdBrowser/ladybird
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: bash .github/mirror/sync.sh
+
+      - name: Commit state
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        continue-on-error: true
+        run: |
+          if [ -n "$(git status --porcelain state)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state
+            git commit -m "chore: update mirror state [skip ci]"
+            git push
+          fi
