@@ -304,6 +304,13 @@ qt_add_resources(ladybird "ladybird_translations"
 )
 target_link_libraries(ladybird PRIVATE ladybird_impl)
 
+# The catalog is embedded in the executable, but also install it so packages carry a visible translation asset and
+# downstream packagers can replace it if needed.
+install(FILES ${LADYBIRD_TRANSLATION_QM_FILES}
+    DESTINATION "share/ladybird/translations"
+    COMPONENT ladybird_Runtime
+)
+
 if (LINUX AND NOT BUILD_SHARED_LIBS AND NOT (ENABLE_ADDRESS_SANITIZER OR ENABLE_MEMORY_SANITIZER OR ENABLE_THREAD_SANITIZER OR ENABLE_UNDEFINED_SANITIZER))
     target_link_options(ladybird PRIVATE "LINKER:--exclude-libs=ALL")
 endif()
