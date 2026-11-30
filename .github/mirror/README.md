@@ -7,7 +7,7 @@ automatically every day.
 | --- | --- |
 | `master` | strict mirror of upstream `master` |
 | `release/*` | strict mirror (new branches added, old ones removed) |
-| tags | strict mirror (new tags added, upstream-deleted tags removed) |
+| tags | upstream tags are added/updated; a tag is removed only if it was previously mirrored from upstream and upstream deleted it. Self-created tags are never touched |
 | Releases | notes and assets are created/updated; releases are never deleted |
 | `main` | **not mirrored** — hosts this workflow and the sync script |
 
@@ -35,6 +35,10 @@ gh workflow enable ladybird-sync.yml --repo yaoyingkeji/ladybird
 
 ## Notes
 
+- Tag ownership is tracked in `state/mirrored-tags.json`. Any tag you create
+  yourself in this fork is not in that list, so it is never deleted, even if
+  upstream has no tag with the same name. Only tags previously mirrored from
+  upstream are deleted when upstream removes them.
 - Do not use GitHub's "Sync fork" button: it would move `main` to upstream
   `master` and remove the workflow.
 - `main` is a self-owned control branch. If upstream ever creates its own
