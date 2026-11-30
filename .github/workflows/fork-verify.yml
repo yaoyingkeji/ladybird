@@ -280,7 +280,7 @@ jobs:
           max_strings=$( (strings "$app" | grep -oE 'GLIBC_2\.[0-9]{1,2}(\.[0-9]+)?' \
             | sed -E 's/^GLIBC_2\.([0-9]+).*/\1/' | sort -n | tail -1) || true )
           ./"$app" --appimage-extract > /dev/null
-          test -x squashfs-root/usr/bin/Ladybird
+          test -x squashfs-root/usr/bin/ladybird
           max_elf=$( (find squashfs-root -type f -perm /111 -print0 \
             | xargs -0 -r file \
             | awk -F': ' '/ELF/{print $1}' \
