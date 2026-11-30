@@ -1,4 +1,4 @@
-name: Ladybird mirror sync
+name: Ladybird 上游镜像同步
 
 on:
   schedule:
@@ -49,6 +49,6 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add state
-            git commit -m "chore: update mirror state [skip ci]"
+            git commit -m "chore: 更新镜像状态 [skip ci]"
             git push
           fi
