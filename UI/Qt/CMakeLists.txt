@@ -287,29 +287,35 @@ if (HAS_DIRECTX)
     target_link_libraries(ladybird_impl PRIVATE Qt::GuiPrivate d3d11)
 endif()
 
+qt_add_executable(ladybird main.cpp ladybird.qrc)
+
 # UI/Qt/translations/ladybird_zh_CN.ts is the single source of truth for fork translations. Qt Linguist compiles it
 # to a .qm catalog, which is embedded in the binary so packages need no extra translation files at runtime.
-qt_add_translation(LADYBIRD_TRANSLATION_QM_FILES
-    translations/ladybird_zh_CN.ts
-)
-foreach(qm_file IN LISTS LADYBIRD_TRANSLATION_QM_FILES)
-    get_filename_component(qm_name "${qm_file}" NAME)
-    set_property(SOURCE "${qm_file}" PROPERTY QT_RESOURCE_ALIAS "${qm_name}")
-endforeach()
+if (LADYBIRD_HAVE_QT_LINGUIST)
+    qt_add_translation(LADYBIRD_TRANSLATION_QM_FILES
+        translations/ladybird_zh_CN.ts
+    )
+    foreach(qm_file IN LISTS LADYBIRD_TRANSLATION_QM_FILES)
+        get_filename_component(qm_name "${qm_file}" NAME)
+        set_property(SOURCE "${qm_file}" PROPERTY QT_RESOURCE_ALIAS "${qm_name}")
+    endforeach()
 
-qt_add_executable(ladybird main.cpp ladybird.qrc)
-qt_add_resources(ladybird "ladybird_translations"
-    PREFIX "/translations"
-    FILES ${LADYBIRD_TRANSLATION_QM_FILES}
-)
+    qt_add_resources(ladybird "ladybird_translations"
+        PREFIX "/translations"
+        FILES ${LADYBIRD_TRANSLATION_QM_FILES}
+    )
+
+    # The catalog is embedded in the executable, but also install it so packages carry a visible translation asset
+    # and downstream packagers can replace it if needed.
+    install(FILES ${LADYBIRD_TRANSLATION_QM_FILES}
+        DESTINATION "share/ladybird/translations"
+        COMPONENT ladybird_Runtime
+    )
+else()
+    message(STATUS "Skipping Qt translation catalog: LinguistTools not available")
+endif()
+
 target_link_libraries(ladybird PRIVATE ladybird_impl)
-
-# The catalog is embedded in the executable, but also install it so packages carry a visible translation asset and
-# downstream packagers can replace it if needed.
-install(FILES ${LADYBIRD_TRANSLATION_QM_FILES}
-    DESTINATION "share/ladybird/translations"
-    COMPONENT ladybird_Runtime
-)
 
 if (LINUX AND NOT BUILD_SHARED_LIBS AND NOT (ENABLE_ADDRESS_SANITIZER OR ENABLE_MEMORY_SANITIZER OR ENABLE_THREAD_SANITIZER OR ENABLE_UNDEFINED_SANITIZER))
     target_link_options(ladybird PRIVATE "LINKER:--exclude-libs=ALL")

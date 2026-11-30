@@ -183,7 +183,9 @@ else()
 endif()
 
 if (ENABLE_GUI_TARGETS AND NOT ANDROID)
-    set(LADYBIRD_QT_COMPONENTS Core Gui Widgets LinguistTools)
+    # LinguistTools is optional: the fork's Linux packages build it from vcpkg qttools, while other platforms may
+    # ship a Qt installation without it. Those platforms simply fall back to the English source strings.
+    set(LADYBIRD_QT_COMPONENTS Core Gui Widgets)
     if (NOT APPLE)
         list(APPEND LADYBIRD_QT_COMPONENTS Positioning)
     endif()
@@ -211,6 +213,7 @@ if (ENABLE_GUI_TARGETS AND NOT ANDROID)
 
         list(APPEND LADYBIRD_QT_COMPONENTS Svg)
         find_package(Qt6 6.10 REQUIRED COMPONENTS ${LADYBIRD_QT_COMPONENTS} PATHS "${vcpkg_qt_dir}" NO_DEFAULT_PATH)
+        find_package(Qt6 6.10 COMPONENTS LinguistTools QUIET PATHS "${vcpkg_qt_dir}" NO_DEFAULT_PATH)
 
         get_target_property(qt_core_type Qt6::Core TYPE)
         if (NOT qt_core_type STREQUAL "SHARED_LIBRARY" OR NOT Qt6_DIR STREQUAL vcpkg_qt_dir)
@@ -218,5 +221,13 @@ if (ENABLE_GUI_TARGETS AND NOT ANDROID)
         endif()
     else()
         find_package(Qt6 6.10 REQUIRED COMPONENTS ${LADYBIRD_QT_COMPONENTS})
+        find_package(Qt6 6.10 COMPONENTS LinguistTools QUIET)
+    endif()
+
+    if (COMMAND qt_add_translation)
+        set(LADYBIRD_HAVE_QT_LINGUIST ON)
+    else()
+        set(LADYBIRD_HAVE_QT_LINGUIST OFF)
+        message(STATUS "Qt LinguistTools is unavailable; translations fall back to English source strings")
     endif()
 endif()
