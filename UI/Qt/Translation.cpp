@@ -195,12 +195,16 @@ QString DictionaryTranslator::translate(char const*, char const* source_text, ch
 
     // All fork-maintained strings live in the "Ladybird" context of ladybird_zh_CN.ts. Mapping every tr() context to
     // it means we do not have to rewrite upstream call sites just to add translations.
+    if (!s_catalog)
+        return {};
     return s_catalog->translate("Ladybird", source_text, nullptr, -1);
 }
 
 bool DictionaryTranslator::isEmpty() const
 {
-    return s_catalog->isEmpty();
+    // installTranslator() asks isEmpty() before any catalog has been initialized, so never dereference a missing
+    // catalog here.
+    return !s_catalog || s_catalog->isEmpty();
 }
 
 }
